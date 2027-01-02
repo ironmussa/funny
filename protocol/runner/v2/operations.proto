@@ -246,7 +246,9 @@ message AutomationTrigger { string thread_id = 1; string automation_id = 2; }
 // thread of its owner. The server takes the sender and the owner from the
 // thread's row; `target` is a thread id or a funny link, resolved on the server.
 // `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
-message SendToThread { string thread_id = 1; string target = 2; string content = 3; uint32 chain_depth = 4; }
+// `mode` is how it reaches a receiver whose turn is open: queue (also when
+// empty), steer or interrupt (thread-message-steer).
+message SendToThread { string thread_id = 1; string target = 2; string content = 3; uint32 chain_depth = 4; string mode = 5; }
 // funny_thread_set_stage: an agent moves another thread of its owner to a
 // kanban stage. The server takes the sender and the owner from the thread's
 // row; `target` is a thread id or a funny link, resolved on the server.

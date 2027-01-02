@@ -2090,6 +2090,19 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
           chainDepth: 1,
         },
       },
+      {
+        body: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 1, mode: 'steer' },
+        value: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 1, mode: 'steer' },
+        received: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 1, mode: 'steer' },
+        request: {
+          type: 'data:send_to_thread',
+          threadId: 't1',
+          target: 't2',
+          content: 'hi',
+          chainDepth: 1,
+          mode: 'steer',
+        },
+      },
     ],
   },
   'data:set_generated_title': {

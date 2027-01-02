@@ -42,10 +42,11 @@ export const GRAPH_REF_CHIP_GAP_PX = 4;
 /**
  * Size of the thread-branch arrowhead and its gap to the chip, in px: the
  * emphasized leader line stops at the arrowhead's base (`GraphCommitRow`), so
- * the head, not the line's round cap, is the arrow's tip.
+ * the head, not the line's round cap, is the arrow's tip. The head has the 5:6
+ * shape of the rebase links' (`RebaseCopyLinksOverlay`), larger for a thicker line.
  */
 export const THREAD_BRANCH_MARKER_WIDTH_PX = 7;
-const THREAD_BRANCH_MARKER_HEIGHT_PX = 10;
+const THREAD_BRANCH_MARKER_HEIGHT_PX = 8.4;
 export const THREAD_BRANCH_MARKER_GAP_PX = 2;
 
 function remoteBranchName(refName: string): string {
@@ -92,13 +93,13 @@ function ThreadBranchMarker({ branch }: { branch: string }) {
           data-testid="graph-thread-branch-marker"
         >
           <svg
-            viewBox="0 0 7 10"
+            viewBox="0 0 5 6"
             width={THREAD_BRANCH_MARKER_WIDTH_PX}
             height={THREAD_BRANCH_MARKER_HEIGHT_PX}
             fill="currentColor"
             aria-hidden="true"
           >
-            <path d="M0 0 L7 5 L0 10 Z" />
+            <path d="M0 0 L5 3 L0 6 Z" />
           </svg>
         </span>
       </TooltipTrigger>

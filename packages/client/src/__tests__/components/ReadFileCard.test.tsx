@@ -48,6 +48,15 @@ describe('ReadFileCard', () => {
     await flushAsyncUpdates();
   });
 
+  test('draws the code at the size of the other tool cards, not of the message text', async () => {
+    const { container } = renderWithProviders(
+      <ReadFileCard parsed={{ file_path: '/repo/src/answer.ts' }} output={OUTPUT} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Read File/ }));
+    await flushAsyncUpdates();
+    expect(container.querySelector('pre')).toHaveClass('font-mono', 'text-xs');
+  });
+
   test('a read without output cannot open, so it keeps showing its file', async () => {
     renderWithProviders(<ReadFileCard parsed={{ file_path: '/repo/src/answer.ts' }} />);
     expect(screen.getByTestId('read-file-open-link')).toBeInTheDocument();

@@ -8,6 +8,9 @@
 //   leftover-branch:<name>    its pull request was merged and the branch is still there
 //   abandoned-branch:<name>   no open pull request and no commit for a month
 //
+// Work kept on purpose is a tag, `experiment/` or `archive/` (docs/agents/landing.md),
+// so it is never listed here.
+//
 // It only reads: a branch is deleted, or a pull request closed, by a person.
 // Fails without access to GitHub.
 
@@ -17,11 +20,6 @@ import { isTrusted, repoNodes, type Author } from './lib/github-read';
 const PR_DAYS = 14;
 const MERGED_DAYS = 7;
 const BRANCH_DAYS = 30;
-
-/** Kept on purpose, with the reason. */
-const KEPT: ReadonlyMap<string, string> = new Map([
-  ['blood-git-improvement', 'a backup of work that is not to be landed nor deleted'],
-]);
 
 export interface PullRequest extends Author {
   number: number;
@@ -54,7 +52,7 @@ const lastWork = (pr: PullRequest) =>
 function branchFinding(branch: Branch): Finding | undefined {
   const { name, target } = branch;
   const pullRequests = branch.associatedPullRequests.nodes;
-  if (KEPT.has(name) || pullRequests.some(({ state }) => state === 'OPEN')) return undefined;
+  if (pullRequests.some(({ state }) => state === 'OPEN')) return undefined;
   const commit = target.oid.slice(0, 9);
   const merged = pullRequests.find(({ mergedAt }) => mergedAt !== null);
   // Commits after the merge are work the merge does not have.

@@ -38,7 +38,7 @@
   /* Small text steps in rem, so they follow the font size setting (Settings > Appearance
      sets the root font size). Use these instead of pixel sizes (8px / 9px / 10px / 11px):
      scripts/fitness/check-client-styling.ts fails on text-[Npx].
-     Measured against the DEFAULT root size (14px, FONT_SIZE_VALUES in settings-store),
+     Measured against the DEFAULT root size (14px, ROOT_FONT_SIZE_PX in settings-store),
      not the browser's 16px: at the default setting they are exactly 8 / 9 / 10 / 11px. */
   --text-4xs: calc(8rem / 14);
   --text-3xs: calc(9rem / 14);

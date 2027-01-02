@@ -310,6 +310,15 @@ export class AgentStateTracker {
     if (names && names.size > trimAt) dropOldest(names, max);
   }
 
+  /** The agent asked its user something in this turn: a question, a plan or a permission. */
+  awaitsUser(threadId: string): boolean {
+    return (
+      this.pendingUserInput.has(threadId) ||
+      this.pendingPermissionRequest.has(threadId) ||
+      this.structuredPermissionRequests.has(threadId)
+    );
+  }
+
   /**
    * The approved call with the input the agent sent: the card shows a long
    * input cut short, and the approval is only for the whole of it.

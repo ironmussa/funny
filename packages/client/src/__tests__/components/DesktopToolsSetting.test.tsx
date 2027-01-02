@@ -23,6 +23,7 @@ mock.module('@/data/runner/hooks', () => ({ useDesktopAvailability: () => availa
 
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
 import { DeviceEmulatorsSetting } from '@/components/settings/DeviceEmulatorsSetting';
+import { ThreadMessageLimitsSetting } from '@/components/settings/ThreadMessageLimitsSetting';
 import { profileQuery, writeProfile } from '@/data/profile/queries';
 import { getDataLayer } from '@/data/runtime';
 
@@ -51,6 +52,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopCursorEnabled: true,
     desktopHeadedEnabled: false,
     deviceMaxEmulators: 1,
+    threadMessageLimits: { chainDepth: 10, perHour: 20, held: 5, length: 20_000 },
     createdAt: '2026-11-29T00:00:00.000Z',
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
@@ -178,5 +180,28 @@ describe('DeviceEmulatorsSetting', () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ deviceMaxEmulators: 4 }));
     await waitFor(() => expect(select).toHaveTextContent('4'));
+  });
+});
+
+describe('ThreadMessageLimitsSetting', () => {
+  test('shows the saved limits, one outside the choices included, and saves only the changed one', async () => {
+    const limits = { chainDepth: 10, perHour: 42, held: 5, length: 20_000 };
+    writeProfile(profile({ threadMessageLimits: limits }));
+    updateProfile.mockReturnValue(
+      okAsync(profile({ threadMessageLimits: { ...limits, chainDepth: 15 } })),
+    );
+    render(<ThreadMessageLimitsSetting />);
+
+    expect(screen.getByTestId('settings-thread-message-per-hour')).toHaveTextContent('42');
+    const select = screen.getByTestId('settings-thread-message-chain');
+    expect(select).toHaveTextContent('10');
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    const option = await screen.findByTestId('settings-thread-message-chain-15');
+    fireEvent.keyDown(option, { key: 'Enter' });
+
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith({ threadMessageLimits: { chainDepth: 15 } }),
+    );
+    await waitFor(() => expect(select).toHaveTextContent('15'));
   });
 });

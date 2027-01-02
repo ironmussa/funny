@@ -1,8 +1,9 @@
 import type { Thread } from '@funny/shared';
-import { CircleMinus, Clock, Loader2, Mail, Pin, PinOff } from 'lucide-react';
+import { CircleMinus, Clock, Loader2, Pin, PinOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { HeldMessageIcon } from '@/components/thread/activity-icons';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { threadActivityTooltip, type ThreadActivityView } from '@/hooks/use-thread-activity';
@@ -223,8 +224,8 @@ export function HeldMessageGlyph({
 }) {
   const { t } = useTranslation();
   const glyph = (
-    <Mail
-      className={cn('text-status-warning shrink-0', ICON_CLASS[size])}
+    <HeldMessageIcon
+      className={ICON_CLASS[size]}
       data-testid={`thread-held-message-${threadId}`}
       aria-label={t('threadMessages.heldIndicator')}
     />

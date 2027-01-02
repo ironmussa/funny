@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
-import { LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
 import { useGraphLayout } from '@/components/commit-graph/use-graph-layout';
+import { useGraphMetrics } from '@/hooks/use-graph-metrics';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { renderedGraphLaneCount } from '@/lib/commit-graph-layout';
 import { commitMatchesFilters, type CommitSyncFilter } from '@/lib/git-history-search';
@@ -95,6 +95,7 @@ export function useGraphView({
     focusTip,
     defaultBranch,
   });
+  const { laneWidth } = useGraphMetrics();
   const laneCount = renderedGraphLaneCount(layout.laneCount);
   const rebaseRails = useMemo(
     () =>
@@ -119,7 +120,7 @@ export function useGraphView({
     layout,
     branchColorByLabel,
     laneCount,
-    gutterWidth: (laneCount + outerRebaseRailCount(rebaseRails, laneCount)) * LANE_WIDTH,
+    gutterWidth: (laneCount + outerRebaseRailCount(rebaseRails, laneCount)) * laneWidth,
   };
 }
 

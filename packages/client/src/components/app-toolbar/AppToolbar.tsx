@@ -200,7 +200,7 @@ function UserMenu() {
         <ToolbarTip label={name}>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="ghost"
+              variant="avatar"
               size="icon-sm"
               data-testid="app-sidebar-user-menu"
               aria-label={name}

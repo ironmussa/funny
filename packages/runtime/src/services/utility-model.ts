@@ -90,6 +90,14 @@ class UtilityFailure extends Error {
   }
 }
 
+/** The failure of a turn that ended with an error result: its text says why, and is never the answer. */
+function failedResult(result: { errors?: string[]; result?: string }): UtilityFailure {
+  return new UtilityFailure({
+    kind: 'provider-error',
+    message: result.errors?.join('; ') || result.result || 'Utility model generation failed',
+  });
+}
+
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
@@ -175,6 +183,8 @@ async function runClaudeSdk(
         if (text) resultText = text;
       }
       if (msg.type === 'result') {
+        // An account at its usage limit answers with the limit's text, as an error.
+        if (msg.is_error) throw failedResult(msg);
         return ('result' in msg && msg.result) || resultText;
       }
     }
@@ -241,13 +251,7 @@ async function runAgentProcess(
         if (text) resultText = text;
       } else if (msg.type === 'result') {
         if (msg.is_error) {
-          finish({
-            ok: false,
-            error: new UtilityFailure({
-              kind: 'provider-error',
-              message: msg.errors?.join('; ') || msg.result || 'Utility model generation failed',
-            }),
-          });
+          finish({ ok: false, error: failedResult(msg) });
         } else {
           finish({ ok: true, value: msg.result || resultText });
         }

@@ -23,20 +23,21 @@ import {
   graphCommitSyncStats,
   GraphCommitTime,
 } from '@/components/commit-graph/GraphCommitMarkers';
-import { GRAPH_NODE_RADIUS, GraphGutter, LANE_WIDTH } from '@/components/commit-graph/GraphGutter';
+import { GraphGutter } from '@/components/commit-graph/GraphGutter';
 import { GraphNodeTooltipContent } from '@/components/commit-graph/GraphNodeTooltip';
 import {
   GRAPH_REF_CHIP_GAP_PX,
   GraphRefChips,
   isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
-import { RefLeaderLine } from '@/components/commit-graph/RefLeaderLine';
+import { RefLeaderLine, ThreadBranchLine } from '@/components/commit-graph/RefLeaderLine';
 import { type GitStat, GitStatGroup } from '@/components/git/GitStatChip';
 import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChipHeight } from '@/hooks/use-chip-height';
+import { useGraphMetrics } from '@/hooks/use-graph-metrics';
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
@@ -384,152 +385,158 @@ export function GraphCommitRow({
   const chipHeight = useChipHeight();
   const chipCenterY = nodeYForRow(entry, rowHeight, chipHeight);
   const nodeYFrac = hasRefs ? chipCenterY / rowHeight : 0.5;
+  const refLine = {
+    graphRow,
+    refs: foldedRefs,
+    threadBranch,
+    graphScrollLeft,
+    graphViewportWidth,
+    y: chipCenterY,
+  };
 
   return (
-    <div
-      style={{
-        '--graph-row-height': `${rowHeight}px`,
-        '--graph-row-top': `${transform}px`,
-      }}
-      className="absolute top-0 left-0 h-[var(--graph-row-height)] w-full [transform:translateY(var(--graph-row-top))]"
-    >
+    <>
       <div
-        role="button"
-        tabIndex={0}
-        onClick={(e) => {
-          if (isCommitEvent(e)) onSelect();
+        style={{
+          '--graph-row-height': `${rowHeight}px`,
+          '--graph-row-top': `${transform}px`,
         }}
-        onKeyDown={(e) => {
-          if (isCommitEvent(e)) activateOnEnterOrSpace(e, onSelect);
-        }}
-        {...reachHandlers}
-        className={cn(
-          'group group/commit-row relative isolate flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
-          rowHighlightClass(selected, hasRefs),
-          // The base commit a focused branch starts from: there, but not part of the branch.
-          entry.boundary && 'text-muted-foreground',
-        )}
-        title={
-          entry.boundary
-            ? t('graph.focusBoundary', 'The branch starts from this commit of its base')
-            : undefined
-        }
-        data-boundary={entry.boundary ? 'true' : undefined}
-        data-testid={`graph-commit-${entry.shortHash}`}
+        className="absolute top-0 left-0 h-[var(--graph-row-height)] w-full [transform:translateY(var(--graph-row-top))]"
       >
-        {hasRefs && (
-          <CommitLineHighlight
-            top={titleYForRow(entry, rowHeight, chipHeight) - titleLineH / 2 - 3}
-            selected={selected}
-          />
-        )}
-        {/* Leader line tying the branch/tag chip to its commit node, so it's
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            if (isCommitEvent(e)) onSelect();
+          }}
+          onKeyDown={(e) => {
+            if (isCommitEvent(e)) activateOnEnterOrSpace(e, onSelect);
+          }}
+          {...reachHandlers}
+          className={cn(
+            'group group/commit-row relative isolate flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
+            rowHighlightClass(selected, hasRefs),
+            // The base commit a focused branch starts from: there, but not part of the branch.
+            entry.boundary && 'text-muted-foreground',
+          )}
+          title={
+            entry.boundary
+              ? t('graph.focusBoundary', 'The branch starts from this commit of its base')
+              : undefined
+          }
+          data-boundary={entry.boundary ? 'true' : undefined}
+          data-testid={`graph-commit-${entry.shortHash}`}
+        >
+          {hasRefs && (
+            <CommitLineHighlight
+              top={titleYForRow(entry, rowHeight, chipHeight) - titleLineH / 2 - 3}
+              selected={selected}
+            />
+          )}
+          {/* Leader line tying the branch/tag chip to its commit node, so it's
             unambiguous which node the powerline belongs to. The node is raised to
             the chip's level (see nodeYFrac), so this is a straight horizontal line
             exiting the side of the avatar, in the node's lane color. Drawn first so
             it sits behind the node disc and the chip. */}
-        <RefLeaderLine
-          graphRow={graphRow}
-          refs={foldedRefs}
-          threadBranch={threadBranch}
-          graphScrollLeft={graphScrollLeft}
-          graphViewportWidth={graphViewportWidth}
-          y={chipCenterY}
-          color={lanePastel}
-        />
-        {/* Layout: graph | commit info, with branch/tag chips above the title. */}
-        {graphRow && (
-          <GraphCommitNode
-            entry={entry}
-            graphRow={graphRow}
-            laneCount={laneCount}
-            gutterWidth={gutterWidth}
-            graphViewportWidth={graphViewportWidth}
-            graphScrollLeft={graphScrollLeft}
-            rowHeight={rowHeight}
-            nodeYFrac={nodeYFrac}
-            avatarUrl={cachedAvatarUrl}
-            committerAvatarUrl={cachedCommitterAvatarUrl}
-            hasDistinctCommitter={hasDistinctCommitter}
-            forkedFromRefLabel={forkedFromRefLabel}
-            parentLabel={parentLabel}
-            branchColorByLabel={branchColorByLabel}
-            unpushed={unpushed}
-            highlighted={foldedRefs.some((ref) => isThreadBranchRef(ref, threadBranch))}
-            controlsMounted={controlsMounted}
-          />
-        )}
-        {/* Commit info: title line, optional branch/tag chips above it. */}
-        <div className="flex min-w-0 flex-1 flex-col justify-center pl-1">
-          {/* Branch/tag chips on their own line above the commit title. */}
-          {foldedRefs.length > 0 && (
-            <GraphCommitRefsLine
-              foldedRefs={foldedRefs}
-              prOwner={rowRefs.prOwner}
-              prProjectId={prProjectId}
-              branchSummaryByName={branchSummaryByName}
-              branchUncommittedStats={branchUncommittedStats}
-              onSelectUncommittedBranch={onSelectUncommittedBranch}
-              worktreeBranches={worktreeBranches}
-              color={lanePastel}
-              searchQuery={searchQuery}
-              searchCaseSensitive={searchCaseSensitive}
-              threadBranch={threadBranch}
-              branchMenu={{
-                cleanupTargets: rowRefs.cleanupTargets,
-                syncActions: rowRefs.syncActions,
-                targetBranches: rowRefs.targetBranches,
-                threadBranches: rowRefs.threadBranches,
-                effectiveThreadId,
-                projectModeId,
-                onFocusBranch,
-                onPushBranch,
-                onPullCurrentBranch,
-                onCreateThreadFromBranch,
-                onAfterBranchCleanup,
-              }}
-              syncStats={syncStats}
+          <RefLeaderLine {...refLine} color={lanePastel} />
+          {/* Layout: graph | commit info, with branch/tag chips above the title. */}
+          {graphRow && (
+            <GraphCommitNode
+              entry={entry}
+              graphRow={graphRow}
+              laneCount={laneCount}
+              gutterWidth={gutterWidth}
+              graphViewportWidth={graphViewportWidth}
+              graphScrollLeft={graphScrollLeft}
+              rowHeight={rowHeight}
+              nodeYFrac={nodeYFrac}
+              avatarUrl={cachedAvatarUrl}
+              committerAvatarUrl={cachedCommitterAvatarUrl}
+              hasDistinctCommitter={hasDistinctCommitter}
+              forkedFromRefLabel={forkedFromRefLabel}
+              parentLabel={parentLabel}
+              branchColorByLabel={branchColorByLabel}
+              unpushed={unpushed}
+              highlighted={foldedRefs.some((ref) => isThreadBranchRef(ref, threadBranch))}
               controlsMounted={controlsMounted}
             />
           )}
-          {/* Rem-based title/meta sizes, identical across every tab. */}
-          <div
-            className="flex h-[var(--graph-title-line-height)] w-full min-w-0 shrink-0 items-center gap-1.5"
-            style={{ '--graph-title-line-height': `${titleLineH}px` }}
-          >
-            <HighlightText
-              text={graphCommitTitle(entry)}
-              query={searchQuery}
-              caseSensitive={searchCaseSensitive}
-              className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
-            />
-            <GitStatGroup
-              stats={[
-                {
-                  key: 'kind',
-                  node: hasCommitKind(entry) && (
-                    <GraphCommitKindChip entry={entry} githubBrowseBaseUrl={githubBrowseBaseUrl} />
-                  ),
-                },
-                ...(foldedRefs.length === 0 ? syncStats : []),
-              ]}
-              data-testid={`graph-commit-stats-${entry.shortHash}`}
-            />
+          {/* Commit info: title line, optional branch/tag chips above it. */}
+          <div className="flex min-w-0 flex-1 flex-col justify-center pl-1">
+            {/* Branch/tag chips on their own line above the commit title. */}
+            {foldedRefs.length > 0 && (
+              <GraphCommitRefsLine
+                foldedRefs={foldedRefs}
+                prOwner={rowRefs.prOwner}
+                prProjectId={prProjectId}
+                branchSummaryByName={branchSummaryByName}
+                branchUncommittedStats={branchUncommittedStats}
+                onSelectUncommittedBranch={onSelectUncommittedBranch}
+                worktreeBranches={worktreeBranches}
+                color={lanePastel}
+                searchQuery={searchQuery}
+                searchCaseSensitive={searchCaseSensitive}
+                threadBranch={threadBranch}
+                branchMenu={{
+                  cleanupTargets: rowRefs.cleanupTargets,
+                  syncActions: rowRefs.syncActions,
+                  targetBranches: rowRefs.targetBranches,
+                  threadBranches: rowRefs.threadBranches,
+                  effectiveThreadId,
+                  projectModeId,
+                  onFocusBranch,
+                  onPushBranch,
+                  onPullCurrentBranch,
+                  onCreateThreadFromBranch,
+                  onAfterBranchCleanup,
+                }}
+                syncStats={syncStats}
+                controlsMounted={controlsMounted}
+              />
+            )}
+            {/* Rem-based title/meta sizes, identical across every tab. */}
+            <div
+              className="flex h-[var(--graph-title-line-height)] w-full min-w-0 shrink-0 items-center gap-1.5"
+              style={{ '--graph-title-line-height': `${titleLineH}px` }}
+            >
+              <HighlightText
+                text={graphCommitTitle(entry)}
+                query={searchQuery}
+                caseSensitive={searchCaseSensitive}
+                className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
+              />
+              <GitStatGroup
+                stats={[
+                  {
+                    key: 'kind',
+                    node: hasCommitKind(entry) && (
+                      <GraphCommitKindChip
+                        entry={entry}
+                        githubBrowseBaseUrl={githubBrowseBaseUrl}
+                      />
+                    ),
+                  },
+                  ...(foldedRefs.length === 0 ? syncStats : []),
+                ]}
+                data-testid={`graph-commit-stats-${entry.shortHash}`}
+              />
+            </div>
           </div>
+          <GraphCommitRowActions
+            entry={entry}
+            rowHeight={rowHeight}
+            githubUrl={githubUrl}
+            isStashTip={rowRefs.isStashTip}
+            effectiveThreadId={effectiveThreadId}
+            projectModeId={projectModeId}
+            rebaseEvents={rebaseEvents}
+            onSelectRebaseEvent={onSelectRebaseEvent}
+            controlsMounted={controlsMounted}
+          />
         </div>
-        <GraphCommitRowActions
-          entry={entry}
-          rowHeight={rowHeight}
-          githubUrl={githubUrl}
-          isStashTip={rowRefs.isStashTip}
-          effectiveThreadId={effectiveThreadId}
-          projectModeId={projectModeId}
-          rebaseEvents={rebaseEvents}
-          onSelectRebaseEvent={onSelectRebaseEvent}
-          controlsMounted={controlsMounted}
-        />
       </div>
-    </div>
+      <ThreadBranchLine {...refLine} rowTop={transform} rowHeight={rowHeight} />
+    </>
   );
 }
 
@@ -649,13 +656,14 @@ function GraphCommitNode({
   highlighted,
   controlsMounted,
 }: GraphCommitNodeProps) {
+  const { nodeRadius, laneWidth } = useGraphMetrics();
   // Anchor the identity tooltip to the avatar node itself, not the whole
   // gutter — otherwise the tooltip centers over the (possibly wide)
   // multi-lane gutter and reads as detached from the avatar. The node
-  // sits at `commitLane`'s center with GraphGutter's fixed node radius,
+  // sits at `commitLane`'s center with GraphGutter's node radius,
   // so the trigger overlays it precisely.
-  const nodeCenterX = graphRow.commitLane * LANE_WIDTH + LANE_WIDTH / 2;
-  const nodeHitboxSize = 2 * GRAPH_NODE_RADIUS;
+  const nodeCenterX = graphRow.commitLane * laneWidth + laneWidth / 2;
+  const nodeHitboxSize = 2 * nodeRadius;
   return (
     <div
       style={{ '--graph-viewport-width': `${graphViewportWidth}px` }}

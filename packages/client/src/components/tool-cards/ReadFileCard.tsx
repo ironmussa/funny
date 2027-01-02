@@ -98,7 +98,7 @@ function HighlightedFileContent({ content, filePath }: { content: string; filePa
   }, [lines]);
 
   return (
-    <pre className="hljs code-viewer m-0 px-3 py-2 font-mono text-sm leading-relaxed whitespace-pre">
+    <pre className="hljs code-viewer m-0 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre">
       {lines.map((line) => (
         <div key={line.key} className="flex">
           {line.num ? (

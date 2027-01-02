@@ -18,6 +18,8 @@ const buttonVariants = cva(
         outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
+        // A button filled by a round avatar: its focus ring is round and goes outside it.
+        avatar: 'focus-ring-outset rounded-full hover:bg-accent hover:text-accent-foreground',
         // Toolbar and row actions: a ghost button that stays quiet until hovered.
         muted: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         // Row actions that remove something: quiet until hovered.

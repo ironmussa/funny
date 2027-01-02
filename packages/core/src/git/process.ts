@@ -262,7 +262,8 @@ export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
  */
 export const LARGE_OUTPUT_BYTES = 50 * 1024 * 1024;
 
-class ProcessOutputTooLargeError extends Error {
+/** The output passed `maxOutputBytes`. Thrown even with `reject: false`. */
+export class ProcessOutputTooLargeError extends Error {
   constructor(
     public command: string,
     public limit: number,

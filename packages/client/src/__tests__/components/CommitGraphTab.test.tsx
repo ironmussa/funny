@@ -149,6 +149,7 @@ describe('graphRefLeaderLineXRange', () => {
   test('keeps the visible connector when the branch node scrolls off the left edge', () => {
     expect(
       graphRefLeaderLineXRange({
+        gutterLeft: 12,
         nodeX: -24,
         avatarR: 8,
         graphViewportWidth: 120,
@@ -160,6 +161,7 @@ describe('graphRefLeaderLineXRange', () => {
   test('omits the connector when the branch node is still off the right edge', () => {
     expect(
       graphRefLeaderLineXRange({
+        gutterLeft: 12,
         nodeX: 160,
         avatarR: 8,
         graphViewportWidth: 120,

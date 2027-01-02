@@ -540,6 +540,7 @@ describe('funny_send_to_thread', () => {
       target: 'https://x/threads/b',
       content: 'fix it',
       chainDepth: 1,
+      mode: 'queue',
     });
     expect(result).toEqual({
       isError: false,
@@ -555,8 +556,37 @@ describe('funny_send_to_thread', () => {
       'data:send_to_thread',
       expect.objectContaining({ chainDepth: 3 }),
     ]);
+    // A server older than thread-message-steer says no more than that.
     expect(result.text).toContain('sent to thread b');
+    expect(result.text).toContain('not confirmed');
     startTurnChain('current', null);
+  });
+
+  test.each([
+    ['steer', { kind: 'steered' }, 'was redirected with the message'],
+    ['interrupt', { kind: 'interrupted' }, 'was stopped, and a new one started'],
+    ['queue', { kind: 'started' }, 'was idle: its agent started a turn'],
+    ['queue', { kind: 'queued', reason: 'turn' }, 'NOT READ YET'],
+    ['queue', { kind: 'queued', reason: 'turn', messageId: 'q1' }, 'thread "b" and messageId "q1"'],
+    ['steer', { kind: 'queued', reason: 'thinking' }, 'xhigh or max'],
+    ['interrupt', { kind: 'queued', reason: 'waiting' }, 'waits for its user to answer'],
+  ])('%s: tells what the message really did (%o)', async (mode, outcome, text) => {
+    const { run, request } = sendTool({ id: 'm1', state: 'delivered', toThreadId: 'b', outcome });
+    const result = await run({ thread: 'b', message: 'stop that', mode });
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ mode });
+    expect(result.text).toContain(text);
+  });
+
+  test('a delivery that failed is told as held, with the reason', async () => {
+    const { run } = sendTool({
+      id: 'm1',
+      state: 'held',
+      toThreadId: 'b',
+      failure: 'Not delivered: runner-offline',
+    });
+    const result = await run({ thread: 'b', message: 'x', mode: 'steer' });
+    expect(result.text).toContain('runner-offline');
+    expect(result.text).toContain('without steer');
   });
 
   test('a refusal is returned as the server worded it', async () => {

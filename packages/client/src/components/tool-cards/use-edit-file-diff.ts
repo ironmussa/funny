@@ -50,8 +50,9 @@ export function useLiveFileDiff({
   const rawDiff = loadedDiff?.rawDiff ?? activeEntry?.rawDiff;
   const hasCapturedDiff = hasUnifiedDiffHunk(rawDiff);
 
+  const needsLiveDiff = !hasCapturedDiff && (oldString == null || newString == null || !!rawDiff);
+
   useEffect(() => {
-    const needsLiveDiff = !hasCapturedDiff && (oldString == null || newString == null || !!rawDiff);
     if (!expanded || !activeEntry || !filePath || !diffFilePath || !needsLiveDiff) return;
     if (!threadId || requestedDiffPathsRef.current.has(filePath)) return;
 
@@ -93,18 +94,7 @@ export function useLiveFileDiff({
     return () => {
       cancelled = true;
     };
-  }, [
-    activeEntry,
-    diffFilePath,
-    diffRequestVersion,
-    expanded,
-    filePath,
-    hasCapturedDiff,
-    newString,
-    oldString,
-    rawDiff,
-    threadId,
-  ]);
+  }, [activeEntry, diffFilePath, diffRequestVersion, expanded, filePath, needsLiveDiff, threadId]);
 
   const retryDiff = useCallback(
     (path: string) => {
@@ -120,6 +110,8 @@ export function useLiveFileDiff({
     newString,
     rawDiff,
     hasCapturedDiff,
+    /** An open card asks for this diff, or says it could not get it. */
+    loadsLiveDiff: needsLiveDiff && !!diffFilePath && !!threadId,
     isDiffLoading,
     isDiffUnavailable,
     retryDiff,

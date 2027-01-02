@@ -7,6 +7,7 @@ import {
   rebaseLinkNodeEdgeX,
 } from '@/components/commit-graph/graph-entry';
 import { useChipHeight } from '@/hooks/use-chip-height';
+import { type GraphMetrics, useGraphMetrics } from '@/hooks/use-graph-metrics';
 import {
   type RebaseRail,
   type RebaseRailNode,
@@ -52,14 +53,16 @@ function RebaseRailLines({
   nodeYs,
   range,
   arrow,
+  metrics,
 }: {
   rail: RebaseRail;
   nodeYs: number[];
   range: RowRange;
   /** The arrowhead marker, as an SVG `url(#…)`. */
   arrow: string;
+  metrics: GraphMetrics;
 }) {
-  const railX = graphNodeX(railLane);
+  const railX = graphNodeX(railLane, metrics);
   const top = nodes[0];
   const bottom = nodes[nodes.length - 1];
   const markerOf = (node: RebaseRailNode) => (node.isCopy ? arrow : undefined);
@@ -78,9 +81,9 @@ function RebaseRailLines({
     >
       <path
         d={roundedRebaseCopyLinkPath({
-          sourceX: rebaseLinkNodeEdgeX(bottom.lane),
+          sourceX: rebaseLinkNodeEdgeX(bottom.lane, metrics),
           sourceY: nodeYs[bottom.index],
-          targetX: rebaseLinkNodeEdgeX(top.lane),
+          targetX: rebaseLinkNodeEdgeX(top.lane, metrics),
           targetY: nodeYs[top.index],
           railX,
         })}
@@ -90,7 +93,7 @@ function RebaseRailLines({
       {inner.map((node) => (
         <path
           key={node.hash}
-          d={`M ${rebaseLinkNodeEdgeX(node.lane)} ${nodeYs[node.index]} H ${railX}`}
+          d={`M ${rebaseLinkNodeEdgeX(node.lane, metrics)} ${nodeYs[node.index]} H ${railX}`}
           markerStart={markerOf(node)}
         />
       ))}
@@ -123,6 +126,7 @@ export function RebaseCopyLinksOverlay({
 }) {
   const markerId = useId();
   const chipHeight = useChipHeight();
+  const metrics = useGraphMetrics();
   if (!renderedRange) return null;
 
   const visibleRails = rails.filter(
@@ -132,13 +136,13 @@ export function RebaseCopyLinksOverlay({
   if (visibleRails.length === 0) return null;
 
   const { nodeYs, totalHeight } = layoutNodeYs(entries, rowHeightFor, chipHeight);
-  const width = gutterWidth + 12;
+  const width = gutterWidth + metrics.gutterLeft;
 
   return (
     <div
       className="pointer-events-none absolute top-0 left-0 z-20 h-[var(--rebase-links-height)] w-[var(--rebase-links-viewport-width)] overflow-hidden"
       style={{
-        '--rebase-links-viewport-width': `${12 + graphViewportWidth}px`,
+        '--rebase-links-viewport-width': `${metrics.gutterLeft + graphViewportWidth}px`,
         '--rebase-links-height': `${totalHeight}px`,
       }}
       data-testid="graph-rebase-copy-links"
@@ -172,6 +176,7 @@ export function RebaseCopyLinksOverlay({
             rail={rail}
             nodeYs={nodeYs}
             range={renderedRange}
+            metrics={metrics}
             arrow={`url(#${markerId})`}
           />
         ))}

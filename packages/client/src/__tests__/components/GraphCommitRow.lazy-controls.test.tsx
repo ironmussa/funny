@@ -30,7 +30,7 @@ const row = () => screen.getByTestId('graph-commit-abc1234');
 const commitMenu = () => screen.queryByTestId('graph-commit-more-abc1234');
 const branchMenu = () => screen.queryByTestId('graph-branch-more-feat/a');
 
-function renderRow() {
+function renderRow(threadBranch: string | null = null) {
   const props: GraphCommitRowProps = {
     entry,
     graphRow: { commitLane: 0, nodeColor: 0, segments: [] },
@@ -56,7 +56,7 @@ function renderRow() {
     unpushed: false,
     unpulled: false,
     searchQuery: '',
-    threadBranch: null,
+    threadBranch,
     defaultBranch: null,
     transform: 0,
     rowHeight: 60,
@@ -98,4 +98,14 @@ describe('GraphCommitRow: menus mount on the first hover or focus', () => {
     fireEvent.pointerLeave(row());
     await waitFor(() => expect(screen.getByRole('alertdialog')).toBeInTheDocument());
   });
+});
+
+// Regression: drawn inside the row, the thread's line went under the lanes and
+// the rebase links that cross it.
+test("the open thread's line is painted over the row, not inside it", () => {
+  renderRow('feat/a');
+  const line = screen.getByTestId('graph-thread-branch-line');
+  expect(row().contains(line)).toBe(false);
+  expect(row().compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(line).toHaveClass('z-20', 'pointer-events-none');
 });

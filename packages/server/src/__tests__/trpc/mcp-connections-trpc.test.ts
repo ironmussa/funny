@@ -16,6 +16,9 @@ import { sql } from 'drizzle-orm';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedProjectMember } from '../helpers/test-db.js';
 
+/** An end that has not come yet, whatever day the test runs. */
+const FUTURE = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
 describe('MCP sign-ins over tRPC', () => {
   let t: TestApp;
   const headers = (userId: string) => ({
@@ -42,7 +45,7 @@ describe('MCP sign-ins over tRPC', () => {
     userId: string,
     serverName: string,
     refreshToken: string | null,
-    expiresAt = '2027-01-01T00:00:00.000Z',
+    expiresAt = FUTURE,
   ) => {
     const { mcpConnectionsService } = await import('../../services/mcp-connections/service.js');
     const saved = await mcpConnectionsService.signedIn(
@@ -82,7 +85,7 @@ describe('MCP sign-ins over tRPC', () => {
     const common = { id: expect.any(String), serverUrl: 'https://mcp.test/mcp', state: 'active' };
     expect(data).toEqual([
       { ...common, serverName: 'linear' },
-      { ...common, serverName: 'notion', endsAt: '2027-01-01T00:00:00.000Z' },
+      { ...common, serverName: 'notion', endsAt: FUTURE },
     ]);
     expect(text).not.toContain('secret');
     expect((await list('mallory')).status).toBe(404);

@@ -295,6 +295,25 @@ describe('CodexProcess over codex app-server', () => {
     }
   });
 
+  test.each([
+    { name: 'a new thread', method: 'thread/start', sessionId: undefined },
+    { name: 'a resumed thread', method: 'thread/resume', sessionId: 'thread-9' },
+  ])(
+    'regression: $name sends its approvals to funny, not to the automatic reviewer of Codex',
+    async ({ method, sessionId }) => {
+      const run = startFake([{}], { sessionId, originalPermissionMode: 'confirmEdit' });
+      try {
+        await run.results(1);
+        const log = await run.log();
+        const start = log.find((entry) => entry.method === method)!;
+        expect(start.params.approvalPolicy).toBe('on-request');
+        expect(start.params.approvalsReviewer).toBe('user');
+      } finally {
+        await run.agent.kill();
+      }
+    },
+  );
+
   test('resumes the saved Codex thread', async () => {
     const run = startFake([{}], { sessionId: 'saved-thread' });
     try {

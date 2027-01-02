@@ -9,12 +9,19 @@
  * `delivering` one goes to the receiving thread as a follow-up signed as the
  * owner, on the receiver's own runner. A delivery that does not reach the
  * runner puts the message back on hold with the reason; it never goes to
- * another runner. Each message has one `thread.message` activity of the owner,
+ * another runner. The sender waits a moment for what the delivery did (openspec
+ * thread-message-steer). A message the owner sends later is always a `queue`
+ * one: the turn its sender wanted to redirect is not the one running then. Each message has one `thread.message` activity of the owner,
  * and the owner's browsers (never a sharee's) hear about held and decided
  * messages.
  */
 
-import type { ThreadMessage, ThreadMessageDelivery } from '@funny/shared/contracts/thread-messages';
+import type {
+  ThreadMessage,
+  ThreadMessageDelivery,
+  ThreadMessageMode,
+  ThreadMessageOutcome,
+} from '@funny/shared/contracts/thread-messages';
 import { eq, inArray } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync, type Result } from 'neverthrow';
 
@@ -50,15 +57,37 @@ export interface ThreadMessageDeliveryDeps {
   db: AppDatabase;
   store: ThreadMessageStore;
   activities: ThreadMessageActivities;
-  /** Send a follow-up to `threadId` as `ownerId` on the thread's runner. */
+  /**
+   * Send a follow-up to `threadId` as `ownerId` on the thread's runner; answers
+   * what it did there, null when the runner did not say.
+   */
   postFollowUp: (
     ownerId: string,
     threadId: string,
     body: { content: string; threadMessage: ThreadMessageDelivery },
-  ) => Promise<Result<void, FollowUpError>>;
+  ) => Promise<Result<ThreadMessageOutcome | null, FollowUpError>>;
   /** Tell one user's browsers. */
   toUser: (userId: string, event: BrowserEvent) => void;
+  /** How long the sender waits for the delivery; below its runner's request timeout (15 s). */
+  confirmMs?: number;
 }
+
+/** A delivery that ended: the moved message, and what it did in the receiver. */
+interface Delivered {
+  /** Null when another request moved the message first. */
+  record: ThreadMessageRecord | null;
+  outcome: ThreadMessageOutcome | null;
+}
+
+/** An accepted message, as its sender is told. */
+export interface AcceptedThreadMessage {
+  /** `held` also when a direct delivery failed; `delivering` while not confirmed. */
+  record: ThreadMessageRecord;
+  /** What the delivery did; null when held, not confirmed in time, or not said. */
+  outcome: ThreadMessageOutcome | null;
+}
+
+const CONFIRM_MS = 8_000;
 
 interface ThreadFacts {
   id: string;
@@ -68,7 +97,41 @@ interface ThreadFacts {
   archived: number;
 }
 
+/** What the owner's activity says of a delivered message. */
+const DELIVERED_STEPS: Record<ThreadMessageOutcome['kind'], string> = {
+  started: 'Delivered: started a turn',
+  steered: 'Delivered: redirected the running turn',
+  interrupted: 'Delivered: interrupted the running turn',
+  queued: 'Delivered: waits in the queue',
+};
+const deliveredStep = (outcome: ThreadMessageOutcome | null) =>
+  outcome ? DELIVERED_STEPS[outcome.kind] : 'Delivered';
+
 const fromStore = (error: ThreadMessageStoreError): ThreadMessageError => error;
+
+const view = (record: ThreadMessageRecord, fromTitle: string | null): ThreadMessage => ({
+  id: record.id,
+  fromThreadId: record.fromThreadId,
+  fromTitle,
+  toThreadId: record.toThreadId,
+  content: record.content,
+  state: record.state,
+  failure: record.failure,
+  createdAt: record.createdAt,
+});
+
+/** What `work` answers, or `late` when it takes longer than `ms`; `work` goes on. */
+async function within<T>(ms: number, work: Promise<T>, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
   const threadsById = (ids: string[]): ResultAsync<Map<string, ThreadFacts>, ThreadMessageError> =>
@@ -85,17 +148,6 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
         .where(inArray(threads.id, ids.length > 0 ? ids : [''])),
       (cause): ThreadMessageError => ({ kind: 'storage', message: String(cause) }),
     ).map((rows) => new Map(rows.map((row) => [row.id, row])));
-
-  const view = (record: ThreadMessageRecord, fromTitle: string | null): ThreadMessage => ({
-    id: record.id,
-    fromThreadId: record.fromThreadId,
-    fromTitle,
-    toThreadId: record.toThreadId,
-    content: record.content,
-    state: record.state,
-    failure: record.failure,
-    createdAt: record.createdAt,
-  });
 
   const announceHeld = (record: ThreadMessageRecord, fromTitle: string | null) =>
     deps.toUser(record.ownerId, {
@@ -141,20 +193,21 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
    */
   const deliver = (
     record: ThreadMessageRecord,
-  ): ResultAsync<ThreadMessageRecord | null, ThreadMessageError> =>
+    mode: ThreadMessageMode = 'queue',
+  ): ResultAsync<Delivered, ThreadMessageError> =>
     threadsById([record.fromThreadId, record.toThreadId]).andThen((found) => {
       const receiver = found.get(record.toThreadId);
       const fromTitle = found.get(record.fromThreadId)?.title ?? null;
       if (!receiver || receiver.archived || receiver.userId !== record.ownerId) {
         return settle(record, 'receiverGone', 'The thread was deleted or archived.').andThen(
           (moved) => {
-            if (!moved) return okAsync(moved);
+            if (!moved) return okAsync({ record: moved, outcome: null });
             announceDecided(moved);
             return ResultAsync.fromSafePromise(
               activity(moved, (id) =>
                 deps.activities.fail(id, 'The receiving thread was deleted or archived.'),
               ),
-            ).map(() => moved);
+            ).map(() => ({ record: moved, outcome: null }));
           },
         );
       }
@@ -165,28 +218,56 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
           fromThreadId: record.fromThreadId,
           fromTitle: fromTitle ?? record.fromThreadId,
           chainDepth: record.chainDepth,
+          mode,
         },
       });
       return ResultAsync.fromSafePromise(sent).andThen((result) => {
         if (result.isOk()) {
+          const outcome = result.value;
           return settle(record, 'accepted', null).andThen((moved) => {
-            if (!moved) return okAsync(moved);
+            if (!moved) return okAsync({ record: moved, outcome });
             announceDecided(moved);
             return ResultAsync.fromSafePromise(
-              activity(moved, (id) => deps.activities.succeed(id, 'Delivered')),
-            ).map(() => moved);
+              activity(moved, (id) => deps.activities.succeed(id, deliveredStep(outcome))),
+            ).map(() => ({ record: moved, outcome }));
           });
         }
         const failure = `Not delivered: ${result.error.message}`;
         return settle(record, 'deliveryFailed', failure).andThen((moved) => {
-          if (!moved) return okAsync(moved);
+          if (!moved) return okAsync({ record: moved, outcome: null });
           announceHeld(moved, fromTitle);
           return ResultAsync.fromSafePromise(
             activity(moved, (id) => deps.activities.step(id, `Held: ${failure}`)),
-          ).map(() => moved);
+          ).map(() => ({ record: moved, outcome: null }));
         });
       });
     });
+
+  /**
+   * Deliver for a waiting sender: what happened, or the message as it is when
+   * the delivery takes longer (a sandbox waking up), which goes on anyway.
+   */
+  const deliverAndConfirm = async (
+    record: ThreadMessageRecord,
+    mode: ThreadMessageMode,
+  ): Promise<AcceptedThreadMessage> => {
+    const unconfirmed: AcceptedThreadMessage = { record, outcome: null };
+    const delivery = deliver(record, mode).match(
+      (done): AcceptedThreadMessage => ({
+        record: done.record ?? record,
+        outcome: done.outcome,
+      }),
+      (error) => {
+        log.warn('A thread message could not be delivered', {
+          namespace: 'thread-messages',
+          messageId: record.id,
+          error: error.message,
+        });
+        return unconfirmed;
+      },
+    );
+    return within(deps.confirmMs ?? CONFIRM_MS, delivery, unconfirmed);
+  };
 
   /** The message when it belongs to `toThreadId` of `ownerId`, else not found. */
   const ownMessage = (
@@ -238,9 +319,12 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
 
     /**
      * After a message is stored: its activity starts, and a held message is
-     * shown to the owner while a direct one is delivered.
+     * shown to the owner while a direct one is delivered, in its sender's mode.
      */
-    accepted(record: ThreadMessageRecord): ResultAsync<ThreadMessageRecord, ThreadMessageError> {
+    accepted(
+      record: ThreadMessageRecord,
+      mode: ThreadMessageMode = 'queue',
+    ): ResultAsync<AcceptedThreadMessage, ThreadMessageError> {
       return threadsById([record.fromThreadId, record.toThreadId]).andThen((found) => {
         const sender = found.get(record.fromThreadId);
         const receiver = found.get(record.toThreadId);
@@ -264,19 +348,9 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
               announceHeld(withActivity, fromTitle);
               return ResultAsync.fromSafePromise(
                 activity(withActivity, (id) => deps.activities.step(id, 'Held for the owner')),
-              ).map(() => withActivity);
+              ).map(() => ({ record: withActivity, outcome: null }));
             }
-            // Delivered in the background: the agent is told it was sent.
-            void deliver(withActivity).match(
-              () => undefined,
-              (error) =>
-                log.warn('A thread message could not be delivered', {
-                  namespace: 'thread-messages',
-                  messageId: record.id,
-                  error: error.message,
-                }),
-            );
-            return okAsync(withActivity);
+            return ResultAsync.fromSafePromise(deliverAndConfirm(withActivity, mode));
           });
         });
       });
@@ -289,7 +363,7 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
       messageId: string,
     ): ResultAsync<ThreadMessage, ThreadMessageError> {
       return decide(ownerId, toThreadId, messageId, 'send', (moved) =>
-        deliver(moved).andThen((settled) =>
+        deliver(moved).andThen(({ record: settled }) =>
           settled
             ? okAsync(view(settled, null))
             : deps.store

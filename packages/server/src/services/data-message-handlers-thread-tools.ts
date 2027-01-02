@@ -24,7 +24,7 @@ export const THREAD_TOOL_DATA_HANDLERS = {
   // an answer the agent reads.
   'data:send_to_thread': async ({ runnerId, ownerId, input }) => {
     const type = 'data:send_to_thread_response';
-    const { threadMessages } = await import('./thread-messages/index.js');
+    const { threadMessageMode, threadMessages } = await import('./thread-messages/index.js');
     const { service, delivery } = threadMessages();
     const sent = await service
       .send({
@@ -34,11 +34,20 @@ export const THREAD_TOOL_DATA_HANDLERS = {
         target: input.target,
         content: input.content,
         chainDepth: input.chainDepth ?? 1,
+        mode: input.mode,
       })
-      .andThen((record) => delivery.accepted(record));
-    return sent.isOk()
-      ? { type, id: sent.value.id, state: sent.value.state, toThreadId: sent.value.toThreadId }
-      : { type, error: sent.error.kind, message: sent.error.message };
+      // The service refused an unknown mode.
+      .andThen((record) => delivery.accepted(record, threadMessageMode(input.mode) ?? 'queue'));
+    if (sent.isErr()) return { type, error: sent.error.kind, message: sent.error.message };
+    const { record, outcome } = sent.value;
+    return {
+      type,
+      id: record.id,
+      state: record.state,
+      toThreadId: record.toThreadId,
+      ...(outcome ? { outcome } : null),
+      ...(record.failure ? { failure: record.failure } : null),
+    };
   },
   // An agent moves another thread of its owner to a kanban stage
   // (funny_thread_set_stage). A refusal is an answer the agent reads.

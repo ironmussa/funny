@@ -312,7 +312,7 @@ describe('getContextWindow', () => {
   });
 
   test('returns correct context window for GPT-5.6 Codex models', () => {
-    expect(getContextWindow('codex', 'gpt-5.6-luna')).toBe(372_000);
+    expect(getContextWindow('codex', 'gpt-5.6-luna')).toBe(272_000);
   });
 
   test('returns default 200k for unknown provider', () => {

@@ -27,6 +27,9 @@ import { TimeRangeSelector, type TimeRange } from './analytics/TimeRangeSelector
 const StageDistributionChart = lazy(() =>
   import('./analytics/StageDistributionChart').then((m) => ({ default: m.StageDistributionChart })),
 );
+const ModelCharts = lazy(() =>
+  import('./analytics/ModelCharts').then((m) => ({ default: m.ModelCharts })),
+);
 const TimelineChart = lazy(() =>
   import('./analytics/TimelineChart').then((m) => ({ default: m.TimelineChart })),
 );
@@ -80,8 +83,8 @@ export function AnalyticsView() {
     ])
       .then(([overviewRes, timelineRes]) => {
         if (cancelled) return;
-        if (overviewRes.isOk()) setOverview(overviewRes.value);
-        if (timelineRes.isOk()) setTimeline(timelineRes.value);
+        setOverview(overviewRes.isOk() ? overviewRes.value : null);
+        setTimeline(timelineRes.isOk() ? timelineRes.value : null);
       })
       .catch(console.error)
       .finally(() => {
@@ -193,6 +196,12 @@ export function AnalyticsView() {
                       <DollarSign className="icon-base" />
                     </div>
                   </div>
+                )}
+
+                {!!overview.dailyByModel?.length && (
+                  <Suspense fallback={<ChartFallback />}>
+                    <ModelCharts overview={overview} allTime={timeRange === 'all'} />
+                  </Suspense>
                 )}
 
                 {/* Stage Distribution */}

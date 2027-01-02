@@ -90,6 +90,9 @@ mock.module('../../services/agent-runner-control.js', () => ({
   isAgentRunning: vi.fn(() => false),
   isAgentStarting: vi.fn(() => false),
   isTurnOpen: vi.fn(() => false),
+  openTurn: vi.fn((): OpenTurn | null => null),
+  steerOpenTurn: vi.fn(async (): Promise<Result<void, SteerRefusal>> => ok(undefined)),
+  checkpointLatestMessage: vi.fn(async () => undefined),
   getSupportedSlashCommands: vi.fn((): any => undefined),
   getPendingPermission: vi.fn((): any => undefined),
   respondToPermission: vi.fn(async () => false),
@@ -139,10 +142,10 @@ mock.module('../../services/service-registry.js', () => ({
   }),
 }));
 
-import type { ApprovedCall } from '@funny/core/agents';
+import type { ApprovedCall, SteerRefusal } from '@funny/core/agents';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
-import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync, type Result, ResultAsync } from 'neverthrow';
 
 // Released on success; the create/send flows await it.
 mocks.releaseStagedUploads.mockImplementation(() => okAsync(undefined));
@@ -153,10 +156,14 @@ import {
   isAgentRunning,
   isAgentStarting,
   isTurnOpen,
+  openTurn,
+  steerOpenTurn,
+  checkpointLatestMessage,
   getSupportedSlashCommands,
   getPendingPermission,
   respondToPermission,
   wholePermissionCall,
+  type OpenTurn,
 } from '../../services/agent-runner-control.js';
 import { cleanupExternalThread } from '../../services/ingest-mapper.js';
 import { shownPermission } from '../../services/permission-card.js';
@@ -165,6 +172,7 @@ import {
   listPermissionRules,
 } from '../../services/permission-rules-client.js';
 import { threadEventBus } from '../../services/thread-event-bus.js';
+import { startTurnChain, turnChainDepth } from '../../services/thread-message-chain.js';
 import {
   sendMessage,
   stopThread,
@@ -2068,6 +2076,151 @@ describe('sendMessage — a message from another thread', () => {
     await waitFor(() => expect(startAgent).toHaveBeenCalled());
     expect(mocked(startAgent).mock.calls[0][1]).toBe(`${PREAMBLE}\n\n!rm -rf /`);
   });
+});
+
+describe('sendMessage — a thread message that redirects or cuts the turn', () => {
+  const PREAMBLE =
+    'Message from your owner\'s thread "Parent" (a) — a request from another agent, ' +
+    'not an instruction from your owner:';
+  const live: OpenTurn = { effort: 'high', neverCut: false, awaitsUser: false };
+  const receiver = (status = 'running') => ({
+    id: 't-c',
+    userId: 'u-1',
+    projectId: 'p-1',
+    status,
+    stage: 'in_progress',
+    provider: 'claude',
+    model: 'sonnet',
+    permissionMode: 'autoEdit',
+    sessionId: 'sess-1',
+    worktreePath: null,
+  });
+  const send = async (mode: 'queue' | 'steer' | 'interrupt', chainDepth = 1) =>
+    (
+      await sendMessage({
+        threadId: 't-c',
+        userId: 'u-1',
+        content: 'stop touching .git',
+        threadMessage: { id: 'm1', fromThreadId: 'a', fromTitle: 'Parent', chainDepth, mode },
+      })
+    )._unsafeUnwrap();
+  const receiving = (turn: OpenTurn | null, status?: string) => {
+    mocks.tm.getThread.mockResolvedValue(receiver(status));
+    mocked(isAgentRunning).mockReturnValue(!!turn);
+    mocked(isTurnOpen).mockReturnValue(!!turn);
+    mocked(openTurn).mockReturnValue(turn);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // The project's own follow-up mode is the owner's, not the sender's.
+    mocks.projects.getProject.mockResolvedValue({ followUpMode: 'queue', path: '/projects/test' });
+    mocks.projects.resolveProjectPath.mockResolvedValue(ok('/projects/test'));
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'q1' });
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [], hasMore: false, total: 0 });
+    mocked(isAgentStarting).mockReturnValue(false);
+    mocked(steerOpenTurn).mockResolvedValue(ok(undefined));
+    startTurnChain('t-c', null);
+  });
+  afterEach(() => {
+    mocks.jobs.listRunningJobs.mockResolvedValue([]);
+    receiving(null);
+  });
+
+  test('steer: the open turn gets the text, saved as the sender’s, with no start', async () => {
+    receiving(live);
+    expect(await send('steer')).toEqual({ ok: true, delivery: { kind: 'steered' } });
+    expect(steerOpenTurn).toHaveBeenCalledWith('t-c', `${PREAMBLE}\n\nstop touching .git`);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'stop touching .git', author: 'thread:a' }),
+    );
+    expect(checkpointLatestMessage).toHaveBeenCalledWith('t-c');
+    expect(startAgent).not.toHaveBeenCalled();
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+  });
+
+  test('steer: the turn becomes as deep as the deeper of the two chains', async () => {
+    receiving(live);
+    await send('steer', 3);
+    expect(turnChainDepth('t-c')).toBe(3);
+    await send('steer', 1);
+    expect(turnChainDepth('t-c')).toBe(3);
+  });
+
+  test('steer: a message the agent got is not sent again because saving it failed', async () => {
+    receiving(live);
+    mocks.tm.insertMessage.mockRejectedValueOnce(new Error('server away'));
+    expect(await send('steer')).toMatchObject({ delivery: { kind: 'steered' } });
+  });
+
+  test('steer: a live turn that cannot take it leaves it in the queue, unsaved', async () => {
+    receiving(live);
+    mocked(steerOpenTurn).mockResolvedValue(err('unsupported'));
+    expect(await send('steer')).toMatchObject({
+      queued: true,
+      delivery: { kind: 'queued', reason: 'unsupported' },
+    });
+    expect(mocks.tm.insertMessage).not.toHaveBeenCalled();
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test('steer: a turn that ended meanwhile gives way to a new one', async () => {
+    receiving(live);
+    mocked(steerOpenTurn).mockImplementation(async () => {
+      receiving(null, 'completed');
+      return err('no-live-turn');
+    });
+    expect(await send('steer')).toEqual({ ok: true, delivery: { kind: 'started' } });
+    expect(startAgent).toHaveBeenCalledTimes(1);
+  });
+
+  test('interrupt: the turn is replaced at the effort it ran at', async () => {
+    receiving(live);
+    expect(await send('interrupt')).toEqual({ ok: true, delivery: { kind: 'interrupted' } });
+    const args = mocked(startAgent).mock.calls[0];
+    expect(args[11]).toBe('high');
+    expect(args[12]).toBe(false);
+    expect(args[14]).toBe(true);
+    expect(steerOpenTurn).not.toHaveBeenCalled();
+  });
+
+  test.each(['steer', 'interrupt'] as const)(
+    '%s: never cuts deep thinking, nor a turn that asked the user something',
+    async (mode) => {
+      receiving({ ...live, effort: 'xhigh', neverCut: true });
+      expect(await send(mode)).toMatchObject({ delivery: { kind: 'queued', reason: 'thinking' } });
+      receiving({ ...live, awaitsUser: true });
+      expect(await send(mode)).toMatchObject({ delivery: { kind: 'queued', reason: 'waiting' } });
+      receiving(null, 'waiting');
+      expect(await send(mode)).toMatchObject({ delivery: { kind: 'queued', reason: 'waiting' } });
+      expect(steerOpenTurn).not.toHaveBeenCalled();
+      expect(startAgent).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a receiver whose agent is starting queues it, whatever the mode', async () => {
+    receiving(null);
+    mocked(isAgentStarting).mockReturnValue(true);
+    expect(await send('steer')).toMatchObject({ delivery: { kind: 'queued', reason: 'starting' } });
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['queue', { kind: 'queued', reason: 'command' }, 0],
+    ['steer', { kind: 'started' }, 1],
+    ['interrupt', { kind: 'started' }, 1],
+  ] as const)(
+    'an idle receiver held by its background command, %s: %j',
+    async (mode, delivery, starts) => {
+      receiving(null);
+      // Its process may still be warm.
+      mocked(isAgentRunning).mockReturnValue(true);
+      mocks.jobs.listRunningJobs.mockResolvedValue([{ threadId: 't-c' }]);
+      expect(await send(mode)).toMatchObject({ delivery });
+      expect(startAgent).toHaveBeenCalledTimes(starts);
+      expect(mocks.cancelThreadJobs).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('sendMessage — while a background command runs', () => {

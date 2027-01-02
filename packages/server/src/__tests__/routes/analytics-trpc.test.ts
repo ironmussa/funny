@@ -83,6 +83,29 @@ describe('analytics over tRPC (integration)', () => {
       expect(body.timeRange.end).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
 
+    test('groups thread cost and counts by local creation day and model', async () => {
+      seedProject(t.db, { id: 'p1', userId, path: '/repo-a' });
+      const base = {
+        projectId: 'p1',
+        userId,
+        createdAt: '2025-04-02T01:00:00.000Z',
+        model: 'a',
+        cost: 1,
+      };
+      seedThread(t.db, { ...base, id: 'one' });
+      seedThread(t.db, { ...base, id: 'two', archived: 1 });
+      seedThread(t.db, { ...base, id: 'three', model: 'b', cost: 0 });
+      seedThread(t.db, { ...base, id: 'four', createdAt: '2025-04-02T08:00:00.000Z' });
+      const { body } = await query('analytics.overview', { timeRange: 'all', tz: 360 });
+      expect(body.dailyByModel).toEqual([
+        { date: '2025-04-01', model: 'a', count: 2, cost: 2 },
+        { date: '2025-04-01', model: 'b', count: 1, cost: 0 },
+        { date: '2025-04-02', model: 'a', count: 1, cost: 1 },
+      ]);
+      expect(body.totalCost).toBe(3);
+      expect(body.createdCount).toBe(4);
+    });
+
     test('stage distribution is scoped to the selected time range', async () => {
       const old = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
       seedProject(t.db, { id: 'p1', userId, path: '/repo-a' });

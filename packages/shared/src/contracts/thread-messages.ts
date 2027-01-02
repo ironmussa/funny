@@ -5,6 +5,8 @@
  */
 import { z } from 'zod';
 
+import type { FollowUpMode } from '../primitives.js';
+
 export const THREAD_MESSAGE_STATES = [
   'held',
   'delivering',
@@ -15,14 +17,41 @@ export const THREAD_MESSAGE_STATES = [
 
 export type ThreadMessageState = (typeof THREAD_MESSAGE_STATES)[number];
 
-/** Longest message an agent may send, in characters. */
-export const THREAD_MESSAGE_MAX_LENGTH = 20_000;
-/** Deepest chain: the fourth message of a chain is refused. */
-export const THREAD_MESSAGE_MAX_CHAIN_DEPTH = 3;
-/** Held messages a receiving thread may have at once. */
-export const THREAD_MESSAGE_MAX_HELD = 5;
-/** Messages a thread may send in one hour. */
-export const THREAD_MESSAGE_MAX_PER_HOUR = 20;
+/** Accepted range of each limit; none can be turned off, or two agents could answer each other forever. */
+export const THREAD_MESSAGE_LIMIT_RANGES = {
+  chainDepth: { min: 1, max: 50 },
+  perHour: { min: 1, max: 200 },
+  held: { min: 1, max: 50 },
+  length: { min: 1_000, max: 100_000 },
+} as const;
+
+const limit = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max);
+
+/** The limits on the messages a user's threads send each other (`UserProfile.threadMessageLimits`). */
+const threadMessageLimitsSchema = z.object({
+  /** Deepest chain: how many messages in a row, each sent from a turn the one before started. */
+  chainDepth: limit(THREAD_MESSAGE_LIMIT_RANGES.chainDepth),
+  /** Messages a thread may send in one hour. */
+  perHour: limit(THREAD_MESSAGE_LIMIT_RANGES.perHour),
+  /** Held messages a receiving thread may have at once. */
+  held: limit(THREAD_MESSAGE_LIMIT_RANGES.held),
+  /** Longest message an agent may send, in characters. */
+  length: limit(THREAD_MESSAGE_LIMIT_RANGES.length),
+});
+
+export type ThreadMessageLimits = z.infer<typeof threadMessageLimitsSchema>;
+
+/** The limits a user changed: what is stored, and what an update sends. */
+export const threadMessageLimitChangesSchema = threadMessageLimitsSchema.partial();
+
+export type ThreadMessageLimitChanges = z.infer<typeof threadMessageLimitChangesSchema>;
+
+export const DEFAULT_THREAD_MESSAGE_LIMITS: Readonly<ThreadMessageLimits> = {
+  chainDepth: 10,
+  perHour: 20,
+  held: 5,
+  length: 20_000,
+};
 
 /**
  * The `messages.author` marker of a message another thread sent: the receiving
@@ -75,6 +104,56 @@ export function threadMessagePreamble(fromTitle: string, fromThreadId: string): 
   );
 }
 
+/**
+ * How a message reaches a receiver whose turn is open (openspec
+ * thread-message-steer): the follow-up modes of the owner's own messages. Any
+ * other than `queue` only between a thread and one it spawned.
+ */
+export const THREAD_MESSAGE_MODES = [
+  'queue',
+  'steer',
+  'interrupt',
+] as const satisfies readonly FollowUpMode[];
+
+export type ThreadMessageMode = (typeof THREAD_MESSAGE_MODES)[number];
+
+/**
+ * Why a message waits in the receiver's queue: a turn is open; its agent is
+ * starting; it waits on a question, a plan or a permission; a background
+ * command holds the thread; its deep thinking must not be cut; its live turn
+ * could not take the message; no sandbox machine is free.
+ */
+export const THREAD_MESSAGE_QUEUE_REASONS = [
+  'turn',
+  'starting',
+  'waiting',
+  'command',
+  'thinking',
+  'unsupported',
+  'sandbox',
+] as const;
+
+export type ThreadMessageQueueReason = (typeof THREAD_MESSAGE_QUEUE_REASONS)[number];
+
+/** What a delivered message did in the receiving thread. */
+export const threadMessageOutcomeSchema = z.discriminatedUnion('kind', [
+  /** The agent was idle: its turn started with the message. */
+  z.object({ kind: z.literal('started') }),
+  /** The open turn was redirected with it. */
+  z.object({ kind: z.literal('steered') }),
+  /** The open turn was cut, and the next one started with it. */
+  z.object({ kind: z.literal('interrupted') }),
+  /** It waits in the queue; a runner from before the reasons gives none. */
+  z.object({
+    kind: z.literal('queued'),
+    reason: z.enum(THREAD_MESSAGE_QUEUE_REASONS).optional().catch(undefined),
+    /** Its id in the queue, for `funny_remove_queued_message`; the server adds it. */
+    messageId: z.string().optional(),
+  }),
+]);
+
+export type ThreadMessageOutcome = z.infer<typeof threadMessageOutcomeSchema>;
+
 /** What the runner's follow-up route receives with a delivered message. */
 export const threadMessageDeliverySchema = z.object({
   id: z.string().min(1),
@@ -87,6 +166,8 @@ export const threadMessageDeliverySchema = z.object({
    * thread's request. Saved with the `factory` author.
    */
   source: z.literal('factory').optional(),
+  /** Absent: `queue`. A runner from before the modes drops it, and queues. */
+  mode: z.enum(THREAD_MESSAGE_MODES).optional(),
 });
 
 export type ThreadMessageDelivery = z.infer<typeof threadMessageDeliverySchema>;

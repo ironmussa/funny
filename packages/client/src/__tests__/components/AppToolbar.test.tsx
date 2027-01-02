@@ -114,6 +114,13 @@ describe('AppToolbar', () => {
     expect(screen.getByTestId('app-sidebar-user-menu')).not.toHaveClass('text-muted-foreground');
   });
 
+  test('the focus ring of the user button is round, like its avatar', () => {
+    renderToolbar('/');
+    const user = screen.getByTestId('app-sidebar-user-menu');
+    expect(user).toHaveClass('rounded-full', 'focus-ring-outset');
+    expect(user).not.toHaveClass('rounded-md');
+  });
+
   test('the threads view has no entry of its own', () => {
     renderToolbar('/projects/p1/threads/t1');
     expect(screen.queryByTestId('app-sidebar-view-threads')).toBeNull();

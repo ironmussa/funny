@@ -8,6 +8,7 @@ import {
   DEFAULT_DEVICE_MAX_EMULATORS,
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
 } from '@funny/shared/contracts/profile';
+import { DEFAULT_THREAD_MESSAGE_LIMITS } from '@funny/shared/contracts/thread-messages';
 import { err, ok } from 'neverthrow';
 
 import * as ps from '../../services/profile-service.js';
@@ -34,6 +35,7 @@ const defaultProfile = (userId: string) => ({
   desktopCursorEnabled: true,
   desktopHeadedEnabled: false,
   deviceMaxEmulators: DEFAULT_DEVICE_MAX_EMULATORS,
+  threadMessageLimits: { ...DEFAULT_THREAD_MESSAGE_LIMITS },
 });
 
 export const profilePort: ProfilePort = {

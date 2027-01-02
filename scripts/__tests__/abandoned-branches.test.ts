@@ -66,7 +66,6 @@ test('a branch without a pull request is abandoned after a month', () => {
     { id: 'abandoned-branch:x', pullRequests: ['#3'], commit: '012345678' },
   ]);
   expect(ofBranch(31, [closed, { number: 4, state: 'OPEN', mergedAt: null }])).toEqual([]);
-  expect(ofBranch(400, [], 'blood-git-improvement')).toEqual([]);
 });
 
 test('the oldest first', () => {

@@ -27,6 +27,14 @@ export function startTurnChain(threadId: string, delivery: ThreadMessageDelivery
   else depthByThread.delete(threadId);
 }
 
+/**
+ * A thread message joined the running turn (a steer): the turn is as deep as
+ * the deeper of the two, or two threads could redirect each other forever.
+ */
+export function deepenTurnChain(threadId: string, delivery: ThreadMessageDelivery): void {
+  depthByThread.set(threadId, Math.max(turnChainDepth(threadId), delivery.chainDepth));
+}
+
 /** How many thread messages led to the turn running in `threadId` (0: the owner started it). */
 export function turnChainDepth(threadId: string): number {
   return depthByThread.get(threadId) ?? 0;

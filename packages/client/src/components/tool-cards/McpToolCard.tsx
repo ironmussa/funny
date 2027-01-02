@@ -36,11 +36,11 @@ import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_BODY,
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
@@ -109,9 +109,11 @@ export function McpToolCard({
   displayTime,
 }: Props) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   const { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId } =
-    useMcpCardData(mcp, parsed, output, expanded);
+    useMcpCardData(mcp, parsed, output, open);
+  const canExpand = isBrowserTool(mcp) || !!codeInput || otherInputs.length > 0 || !!output;
+  const expanded = open && canExpand;
   const label = mcpToolTitle(mcp, t);
 
   return (
@@ -127,14 +129,15 @@ export function McpToolCard({
         label={label}
         summaryText={
           summary?.worded ||
-          showsCallSummary({ running, expanded, hideLabel: hideLabel || inGroup })
+          showsCallSummary({ running, expanded, hideLabel: hideLabel || inGroup, canExpand })
             ? (summary?.text ?? null)
             : null
         }
         summaryCode={mcpHeaderCode(summary?.key, codeInput)}
         preview={preview}
+        canExpand={canExpand}
         expanded={expanded}
-        onToggle={() => setExpanded(!expanded)}
+        onToggle={() => setOpen(!expanded)}
         // Without a summary the row would be blank: it keeps its name.
         hideLabel={hideLabel && !!summary}
         isError={isError}
@@ -270,6 +273,7 @@ function McpToolCardHeader({
   summaryText,
   summaryCode,
   preview,
+  canExpand,
   expanded,
   onToggle,
   hideLabel,
@@ -283,6 +287,7 @@ function McpToolCardHeader({
   summaryText: string | null;
   summaryCode: TooltipCodeProps | null;
   preview: string | null;
+  canExpand: boolean;
   expanded: boolean;
   onToggle: () => void;
   hideLabel?: boolean;
@@ -294,10 +299,11 @@ function McpToolCardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
+    <div className={cn(toolCardHeader(canExpand), 'relative w-full rounded-md text-left')}>
       <button
         type="button"
-        aria-expanded={expanded}
+        disabled={!canExpand}
+        aria-expanded={canExpand ? expanded : undefined}
         aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`}
         className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
         onClick={onToggle}
@@ -305,13 +311,13 @@ function McpToolCardHeader({
       />
       <div className="phone:min-h-touch pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
         {!hideLabel && <ToolCardTitle>{label}</ToolCardTitle>}
-        <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+        {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
         {summaryText && (
           <ToolCardSummary
             text={summaryText}
             mono={false}
             tooltipCode={summaryCode}
-            onClick={onToggle}
+            onClick={canExpand ? onToggle : undefined}
           />
         )}
         {action}

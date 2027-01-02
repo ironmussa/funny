@@ -31,7 +31,11 @@ import {
   getStatusSummary,
   resolveRepoRelativePath,
 } from '@funny/core/git';
-import { THREAD_MESSAGE_MAX_LENGTH } from '@funny/shared/contracts/thread-messages';
+import {
+  THREAD_MESSAGE_LIMIT_RANGES,
+  THREAD_MESSAGE_MODES,
+  type ThreadMessageMode,
+} from '@funny/shared/contracts/thread-messages';
 import { AGENT_THREAD_STAGES } from '@funny/shared/contracts/threads';
 import { z } from 'zod';
 
@@ -46,6 +50,7 @@ import { getServices } from './service-registry.js';
 import { canDoGitOps } from './thread-context.js';
 import { threadLinkPath } from './thread-link.js';
 import { getThreadMessages } from './thread-manager.js';
+import { describeThreadMessage } from './thread-message-answer.js';
 import { turnChainDepth } from './thread-message-chain.js';
 import { describeQueue, imageCountText, queueRowsSchema } from './thread-queue-text.js';
 import {
@@ -403,19 +408,32 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
       'owner set to take messages directly receives it at once, and so do a thread ' +
       'you started with funny_spawn_thread and the thread that started you. ' +
       'Delivered, it starts ' +
-      'a turn there (or waits for the running one) under that thread’s own model and ' +
-      'permissions, and is shown as sent by this thread. It does not wait for an ' +
-      'answer: read the thread later with funny_read_thread. Only your owner’s own ' +
-      'threads can receive one; a chain of messages between threads stops at 3.',
+      'a turn there (or waits for the running one, see `mode`) under that thread’s own ' +
+      'model and permissions, and is shown as sent by this thread. The result says ' +
+      'what happened. It does not wait for an answer: read the thread later with funny_read_thread. Only your owner’s own ' +
+      'threads can receive one; how long a chain of messages between ' +
+      'threads may get is a limit your owner sets.',
     schema: {
       thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
       message: z
         .string()
         .min(1)
-        .max(THREAD_MESSAGE_MAX_LENGTH)
+        .max(THREAD_MESSAGE_LIMIT_RANGES.length.max)
         .describe('What you ask the other thread to do, with the context it needs.'),
+      mode: z
+        .enum(THREAD_MESSAGE_MODES)
+        .optional()
+        .describe(
+          'If its agent is in the middle of a turn: "queue" (default) waits for the turn to ' +
+            'end; "steer" redirects the turn with your message, in the same session; ' +
+            '"interrupt" stops the turn and starts one with your message, ending the ' +
+            'subagents and background tasks it runs. Use the last two only for what cannot ' +
+            'wait, and only with a thread you started with funny_spawn_thread or the one ' +
+            'that started you. A question to its user is never answered.',
+        ),
     },
     run: async (args) => {
+      const mode: ThreadMessageMode = args.mode ?? 'queue';
       let response: any;
       try {
         // The sender is this thread (from the grant) and the depth comes from
@@ -425,6 +443,7 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
           target: args.thread,
           content: args.message,
           chainDepth: turnChainDepth(ctx.threadId) + 1,
+          mode,
         });
       } catch (error) {
         log.warn('funny_send_to_thread failed', {
@@ -439,6 +458,8 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
         threadId: ctx.threadId,
         refused: !!response?.error,
         state: String(response?.state ?? ''),
+        mode,
+        outcome: String(response?.outcome?.kind ?? ''),
       });
       if (!response || response.error) {
         return errorResult(
@@ -446,13 +467,7 @@ function sendToThreadTool(ctx: AgentToolContext, request: RemoteDataRequest): Ag
         );
       }
       const to = String(response.toThreadId ?? args.thread);
-      return textResult(
-        response.state === 'held'
-          ? `The message is held in thread ${to} until your owner sends or discards it. ` +
-              'Nothing reached its agent yet.'
-          : `The message was sent to thread ${to}; it is being delivered to its agent. ` +
-              'Read its answer later with funny_read_thread.',
-      );
+      return textResult(describeThreadMessage(to, mode, response));
     },
   };
 }

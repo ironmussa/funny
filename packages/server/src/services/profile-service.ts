@@ -13,6 +13,12 @@ import {
   DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
   UtilityModelSetting,
 } from '@funny/shared/contracts/profile';
+import {
+  DEFAULT_THREAD_MESSAGE_LIMITS,
+  threadMessageLimitChangesSchema,
+  type ThreadMessageLimitChanges,
+  type ThreadMessageLimits,
+} from '@funny/shared/contracts/thread-messages';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, eq, isNull } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
@@ -49,6 +55,27 @@ function parseUtilityModel(raw: string | null): UtilityModelSetting | null {
 /** The utility_model column value for a setting; null clears it. */
 function serializeUtilityModel(setting: UtilityModelSetting | null): string | null {
   return setting ? JSON.stringify(setting) : null;
+}
+
+/** The limits a user changed. A value the schema refuses reads as none changed. */
+function parseThreadMessageLimits(raw: string | null): ThreadMessageLimitChanges {
+  if (!raw) return {};
+  const label = 'user_profiles.thread_message_limits';
+  const parsed = parseStoredJson(threadMessageLimitChangesSchema, raw, label);
+  return parsed.ok ? parsed.value : {};
+}
+
+async function changedThreadMessageLimits(userId: string): Promise<ThreadMessageLimitChanges> {
+  const rows = await db
+    .select({ limits: userProfiles.threadMessageLimits })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId));
+  return parseThreadMessageLimits(rows[0]?.limits ?? null);
+}
+
+/** The limits on the messages a user's threads send each other. */
+export async function getThreadMessageLimits(userId: string): Promise<ThreadMessageLimits> {
+  return { ...DEFAULT_THREAD_MESSAGE_LIMITS, ...(await changedThreadMessageLimits(userId)) };
 }
 
 /** Provider key id → whether the user saved one. */
@@ -169,6 +196,10 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     desktopCursorEnabled: r.desktopCursorEnabled !== 0,
     desktopHeadedEnabled: r.desktopHeadedEnabled === 1,
     deviceMaxEmulators: r.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS,
+    threadMessageLimits: {
+      ...DEFAULT_THREAD_MESSAGE_LIMITS,
+      ...parseThreadMessageLimits(r.threadMessageLimits),
+    },
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -196,6 +227,7 @@ export async function upsertProfile(
     desktopCursorEnabled?: boolean;
     desktopHeadedEnabled?: boolean;
     deviceMaxEmulators?: number;
+    threadMessageLimits?: ThreadMessageLimitChanges;
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -240,6 +272,11 @@ export async function upsertProfile(
       set.desktopHeadedEnabled = updates.desktopHeadedEnabled ? 1 : 0;
     if (updates.deviceMaxEmulators !== undefined)
       set.deviceMaxEmulators = updates.deviceMaxEmulators;
+    if (updates.threadMessageLimits !== undefined)
+      set.threadMessageLimits = JSON.stringify({
+        ...(await changedThreadMessageLimits(userId)),
+        ...updates.threadMessageLimits,
+      });
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -264,6 +301,9 @@ export async function upsertProfile(
       desktopCursorEnabled: updates.desktopCursorEnabled === false ? 0 : 1,
       desktopHeadedEnabled: updates.desktopHeadedEnabled ? 1 : 0,
       deviceMaxEmulators: updates.deviceMaxEmulators ?? DEFAULT_DEVICE_MAX_EMULATORS,
+      threadMessageLimits: updates.threadMessageLimits
+        ? JSON.stringify(updates.threadMessageLimits)
+        : null,
       createdAt: now,
       updatedAt: now,
     });

@@ -183,6 +183,44 @@ function isStepCoveredByEvent(stepId: string, eventTypes: Set<string>): boolean 
   return mapped.some((t) => eventTypes.has(t));
 }
 
+/** The steps that started and that no persisted event tells yet (none once the workflow ended). */
+function getUncoveredSteps(steps: GitProgressStep[], events: ThreadEvent[]): GitProgressStep[] {
+  const eventTypes = new Set<string>(events.map((e) => e.type));
+  return steps.filter((s) => s.status !== 'pending' && !isStepCoveredByEvent(s.id, eventTypes));
+}
+
+/** The persisted events, then the live steps no event covers yet, or else why the workflow failed. */
+function WorkflowGroupBody({
+  innerEvents,
+  uncoveredSteps,
+  error,
+}: {
+  innerEvents: ThreadEvent[];
+  /** Without the pending ones: a future step may never run. Empty once the workflow ended. */
+  uncoveredSteps: GitProgressStep[];
+  error?: string;
+}) {
+  return (
+    <div className="border-border/40 space-y-0 border-t pt-0.5 pb-1">
+      {innerEvents.map((evt) => (
+        <WorkflowEventCard key={evt.id} event={evt} />
+      ))}
+      {uncoveredSteps.map((step) => (
+        <LiveStepRow key={step.id} step={step} />
+      ))}
+      {error && innerEvents.length === 0 && (
+        <div className="px-3 py-2">
+          <ScrollArea variant="destructive" className="max-h-40">
+            <pre className="text-status-error/80 p-2 font-mono text-xs wrap-break-word whitespace-pre-wrap">
+              {error}
+            </pre>
+          </ScrollArea>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const WorkflowEventGroup = memo(function WorkflowEventGroup({
   events,
 }: {
@@ -191,7 +229,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
   const { t } = useTranslation();
   const now = useMinuteTick();
   const status = getWorkflowStatus(events);
-  const [expanded, setExpanded] = useState(status.running || !!status.error);
+  const [open, setOpen] = useState(status.running || !!status.error);
 
   // Extract workflowId from the started event
   const startedEvent = events.find((e) => e.type === 'workflow:started');
@@ -211,14 +249,10 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
     (e) => e.type !== 'workflow:started' && e.type !== 'workflow:completed',
   );
 
-  // Count: persisted events + remaining non-pending uncovered progress steps
-  const coveredTypesForCount = new Set(innerEvents.map((e) => e.type));
-  const uncoveredSteps = status.running
-    ? activeProgress.steps.filter(
-        (s) => s.status !== 'pending' && !isStepCoveredByEvent(s.id, coveredTypesForCount),
-      )
-    : [];
+  const uncoveredSteps = getUncoveredSteps(activeProgress.steps, innerEvents);
   const badgeCount = innerEvents.length + uncoveredSteps.length;
+  const canExpand = badgeCount > 0 || !!status.error;
+  const expanded = open && canExpand;
 
   return (
     <EventCard tone={status.tone} data-testid="workflow-event-group" padding="none">
@@ -226,8 +260,14 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
       <button
         type="button"
         data-testid="workflow-event-group-toggle"
-        onClick={() => setExpanded(!expanded)}
-        className={cn(EVENT_CARD_TOGGLE, expanded && 'bg-accent/20')}
+        disabled={!canExpand}
+        aria-expanded={canExpand ? expanded : undefined}
+        onClick={() => setOpen(!expanded)}
+        className={cn(
+          EVENT_CARD_TOGGLE,
+          expanded && 'bg-accent/20',
+          'disabled:cursor-default disabled:hover:bg-transparent',
+        )}
       >
         {status.running ? (
           <Spinner size="sm" tone="muted" />
@@ -248,7 +288,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
             : {activeProgress.stepLabel}
           </span>
         )}
-        <ToolCardChevron expanded={expanded} />
+        {canExpand && <ToolCardChevron expanded={expanded} />}
         {badgeCount > 0 && (
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             {badgeCount}
@@ -261,38 +301,12 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
         )}
       </button>
 
-      {/* Expanded content */}
       {expanded && (
-        <div className="border-border/40 space-y-0 border-t pt-0.5 pb-1">
-          {status.running && activeProgress.steps.length > 0 ? (
-            <>
-              {/* Show persisted detail events that have arrived so far */}
-              {innerEvents.map((evt) => (
-                <WorkflowEventCard key={evt.id} event={evt} />
-              ))}
-              {/* Then show remaining in-progress/completed/failed steps not yet covered by a persisted event.
-                  Pending steps are hidden — they represent future steps that may not execute. */}
-              {uncoveredSteps.map((step) => (
-                <LiveStepRow key={step.id} step={step} />
-              ))}
-            </>
-          ) : (
-            <>
-              {innerEvents.map((evt) => (
-                <WorkflowEventCard key={evt.id} event={evt} />
-              ))}
-              {status.error && innerEvents.length === 0 && (
-                <div className="px-3 py-2">
-                  <ScrollArea variant="destructive" className="max-h-40">
-                    <pre className="text-status-error/80 p-2 font-mono text-xs wrap-break-word whitespace-pre-wrap">
-                      {status.error}
-                    </pre>
-                  </ScrollArea>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <WorkflowGroupBody
+          innerEvents={innerEvents}
+          uncoveredSteps={uncoveredSteps}
+          error={status.error}
+        />
       )}
     </EventCard>
   );

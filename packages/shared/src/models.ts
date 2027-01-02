@@ -194,36 +194,73 @@ const claudeModels = {
   },
 } as const satisfies Record<string, ModelDefinition>;
 
-// Codex uses the official SDK and owns its catalog independently of ACP.
+// Codex owns its catalog independently of ACP. Context windows are the default ones of
+// `codex debug models --bundled`; a running thread shows the one Codex reports.
 export const codexModels = {
+  'gpt-6.3-astra': {
+    id: 'gpt-6.3-astra',
+    label: 'GPT-6.3 Astra',
+    contextWindow: 272_000,
+    i18nKey: 'gpt63astra',
+  },
+  'gpt-6.2-sol': {
+    id: 'gpt-6.2-sol',
+    label: 'GPT-6.2 Sol',
+    contextWindow: 500_000,
+    i18nKey: 'gpt62sol',
+  },
+  'gpt-6.2-astra': {
+    id: 'gpt-6.2-astra',
+    label: 'GPT-6.2 Astra',
+    contextWindow: 272_000,
+    i18nKey: 'gpt62astra',
+  },
   'gpt-6.1-sol': {
     id: 'gpt-6.1-sol',
     label: 'GPT-6.1 Sol',
-    contextWindow: 1_050_000,
+    contextWindow: 500_000,
     i18nKey: 'gpt61sol',
+  },
+  'gpt-6.1-terra': {
+    id: 'gpt-6.1-terra',
+    label: 'GPT-6.1 Terra',
+    contextWindow: 500_000,
+    i18nKey: 'gpt61terra',
   },
   'gpt-6-astra': {
     id: 'gpt-6-astra',
     label: 'GPT-6 Astra',
-    contextWindow: 1_050_000,
+    contextWindow: 272_000,
     i18nKey: 'gpt6astra',
+  },
+  'gpt-6-sol': {
+    id: 'gpt-6-sol',
+    label: 'GPT-6 Sol',
+    contextWindow: 272_000,
+    i18nKey: 'gpt6sol',
+  },
+  'gpt-6-luna': {
+    id: 'gpt-6-luna',
+    label: 'GPT-6 Luna',
+    contextWindow: 272_000,
+    i18nKey: 'gpt6luna',
   },
   'gpt-5.6-sol': {
     id: 'gpt-5.6-sol',
     label: 'GPT-5.6 Sol',
-    contextWindow: 372_000,
+    contextWindow: 272_000,
     i18nKey: 'gpt56sol',
   },
   'gpt-5.6-terra': {
     id: 'gpt-5.6-terra',
     label: 'GPT-5.6 Terra',
-    contextWindow: 372_000,
+    contextWindow: 272_000,
     i18nKey: 'gpt56terra',
   },
   'gpt-5.6-luna': {
     id: 'gpt-5.6-luna',
     label: 'GPT-5.6 Luna',
-    contextWindow: 372_000,
+    contextWindow: 272_000,
     i18nKey: 'gpt56luna',
   },
   'gpt-5.5': { id: 'gpt-5.5', label: 'GPT-5.5', contextWindow: 272_000, i18nKey: 'gpt55' },

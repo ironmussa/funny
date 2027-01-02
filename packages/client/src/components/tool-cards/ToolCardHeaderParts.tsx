@@ -15,6 +15,14 @@ export const TOOL_CARD_BODY = 'px-3 py-2';
 export const TOOL_CARD_HEADER = 'group/tool-header hover:bg-accent/30';
 
 /**
+ * The header row of a card that can have nothing to open: it is then not a
+ * control, so it has no `ToolCardChevron` and does not light up when pointed at.
+ */
+export function toolCardHeader(canExpand: boolean): string {
+  return canExpand ? TOOL_CARD_HEADER : 'group/tool-header';
+}
+
+/**
  * The one gray of a header: the call's name, what it acts on and its time. A
  * step lighter than muted text, so the agent's messages stand out from its
  * calls. Full strength while pointed at. The line that says what the agent is

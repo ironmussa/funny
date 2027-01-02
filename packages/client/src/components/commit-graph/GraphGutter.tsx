@@ -1,19 +1,11 @@
 import { memo, useId } from 'react';
 
 import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
+import { useGraphMetrics } from '@/hooks/use-graph-metrics';
 import type { GraphRow, GraphSegment } from '@/lib/git-graph-lanes';
 import { graphLanePastel } from '@/lib/graph-colors';
 import { cn } from '@/lib/utils';
 
-// Wide enough that an avatar node sits inside a single lane without colliding
-// with neighbouring rails.
-export const LANE_WIDTH = 16;
-/**
- * Radius of every commit node. Fixed (not derived from the row height) so rows
- * that are taller because they carry branch/tag chips keep the same node size
- * as every other row, and the node column stays aligned.
- */
-export const GRAPH_NODE_RADIUS = 6;
 const STROKE_WIDTH = 1.6;
 
 interface Props {
@@ -51,7 +43,7 @@ interface Props {
   highlighted?: boolean;
 }
 
-const laneX = (lane: number) => lane * LANE_WIDTH + LANE_WIDTH / 2;
+const laneX = (lane: number, laneWidth: number) => lane * laneWidth + laneWidth / 2;
 
 /** First + last initial (e.g. "Argenis Leon" → "AL"), uppercased. */
 export function initialsOf(name: string): string {
@@ -68,14 +60,16 @@ export function initialsOf(name: string): string {
 function GutterSegment({
   segment: s,
   segY,
+  laneWidth,
 }: {
   segment: GraphSegment;
   /** Maps a segment's fractional Y onto the row band. */
   segY: (frac: number) => number;
+  laneWidth: number;
 }) {
-  const x1 = laneX(s.fromLane);
+  const x1 = laneX(s.fromLane, laneWidth);
   const y1 = segY(s.fromY);
-  const x2 = laneX(s.toLane);
+  const x2 = laneX(s.toLane, laneWidth);
   const y2 = segY(s.toY);
   const color = graphLanePastel(s.color);
   if (x1 === x2) {
@@ -90,7 +84,7 @@ function GutterSegment({
   // [xn, yn]: node side (the lane center we curve into, y = 0.5·h).
   // [xe, ye]: edge side (the vertical run lives here; row top or bottom).
   const [xn, yn, xe, ye] = s.fromY === 0.5 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
-  const r = Math.min(LANE_WIDTH / 2, Math.abs(yn - ye), Math.abs(xn - xe));
+  const r = Math.min(laneWidth / 2, Math.abs(yn - ye), Math.abs(xn - xe));
   const dx = Math.sign(xn - xe);
   const dy = Math.sign(yn - ye);
   return (
@@ -108,6 +102,7 @@ function GutterSegment({
 interface GutterNodeProps {
   x: number;
   y: number;
+  radius: number;
   color: string;
   /** Id of the avatar's clip path, unique per gutter. */
   clipId: string;
@@ -123,14 +118,15 @@ interface GutterNodeProps {
 function GutterNodeRing({
   x,
   y,
+  radius,
   color,
   ringDash,
-}: Pick<GutterNodeProps, 'x' | 'y' | 'color' | 'ringDash'>) {
+}: Pick<GutterNodeProps, 'x' | 'y' | 'radius' | 'color' | 'ringDash'>) {
   return (
     <circle
       cx={x}
       cy={y}
-      r={GRAPH_NODE_RADIUS}
+      r={radius}
       fill="none"
       stroke={color}
       strokeWidth={STROKE_WIDTH}
@@ -146,6 +142,7 @@ function GutterNodeRing({
 function GutterNode({
   x,
   y,
+  radius,
   color,
   clipId,
   avatarUrl,
@@ -153,13 +150,12 @@ function GutterNode({
   ringDash,
   boundary,
 }: GutterNodeProps) {
-  const avatarR = GRAPH_NODE_RADIUS;
   if (boundary) {
     return (
       <circle
         cx={x}
         cy={y}
-        r={avatarR}
+        r={radius}
         fill="hsl(var(--background))"
         stroke={color}
         strokeWidth={STROKE_WIDTH}
@@ -173,22 +169,22 @@ function GutterNode({
       <g>
         <defs>
           <clipPath id={clipId}>
-            <circle cx={x} cy={y} r={avatarR} />
+            <circle cx={x} cy={y} r={radius} />
           </clipPath>
         </defs>
         {/* Backing disc so a transparent avatar still reads as a node. */}
-        <circle cx={x} cy={y} r={avatarR} fill="hsl(var(--background))" />
+        <circle cx={x} cy={y} r={radius} fill="hsl(var(--background))" />
         <image
           href={avatarUrl}
-          x={x - avatarR}
-          y={y - avatarR}
-          width={avatarR * 2}
-          height={avatarR * 2}
+          x={x - radius}
+          y={y - radius}
+          width={radius * 2}
+          height={radius * 2}
           clipPath={`url(#${clipId})`}
           preserveAspectRatio="xMidYMid slice"
         />
         {/* Colored ring tying the node to its lane. */}
-        <GutterNodeRing x={x} y={y} color={color} ringDash={ringDash} />
+        <GutterNodeRing x={x} y={y} radius={radius} color={color} ringDash={ringDash} />
       </g>
     );
   }
@@ -198,16 +194,16 @@ function GutterNode({
       <g>
         {/* Solid backing disc so the lane line behind doesn't show through
             the translucent tint (matches the avatar's backing disc). */}
-        <circle cx={x} cy={y} r={avatarR} fill="hsl(var(--background))" />
-        <circle cx={x} cy={y} r={avatarR} fill={color} fillOpacity={0.22} />
-        <GutterNodeRing x={x} y={y} color={color} ringDash={ringDash} />
+        <circle cx={x} cy={y} r={radius} fill="hsl(var(--background))" />
+        <circle cx={x} cy={y} r={radius} fill={color} fillOpacity={0.22} />
+        <GutterNodeRing x={x} y={y} radius={radius} color={color} ringDash={ringDash} />
         <text
           x={x}
           y={y}
           textAnchor="middle"
           dominantBaseline="central"
           className="font-sans"
-          fontSize={avatarR + 1}
+          fontSize={radius + 1}
           fontWeight={600}
           fill={color}
         >
@@ -217,7 +213,7 @@ function GutterNode({
     );
   }
   // Plain dot is half the avatar size.
-  const dotR = Math.max(3, Math.round(avatarR / 2));
+  const dotR = Math.max(3, Math.round(radius / 2));
   return (
     <circle cx={x} cy={y} r={dotR} fill={color} stroke="hsl(var(--background))" strokeWidth={1} />
   );
@@ -240,16 +236,17 @@ export const GraphGutter = memo(function GraphGutter({
   boundary = false,
   highlighted = false,
 }: Props) {
-  const width = laneCount * LANE_WIDTH;
+  const { nodeRadius, laneWidth } = useGraphMetrics();
+  const width = laneCount * laneWidth;
   const nodeY = nodeYFrac * height;
   // Rail joints meeting the node carry fractional Y of exactly 0.5; remap those
   // onto the (possibly raised) node center so segments still land on the node.
   const segY = (frac: number) => (frac === 0.5 ? nodeY : frac * height);
   const clipId = useId();
-  const nodeX = laneX(row.commitLane);
+  const nodeX = laneX(row.commitLane, laneWidth);
   const nodeColor = highlighted ? 'currentColor' : graphLanePastel(row.nodeColor);
   const segments = row.segments.map((s, i) =>
-    s.reserved ? null : <GutterSegment key={i} segment={s} segY={segY} />,
+    s.reserved ? null : <GutterSegment key={i} segment={s} segY={segY} laneWidth={laneWidth} />,
   );
 
   return (
@@ -272,6 +269,7 @@ export const GraphGutter = memo(function GraphGutter({
       <GutterNode
         x={nodeX}
         y={nodeY}
+        radius={nodeRadius}
         color={nodeColor}
         clipId={clipId}
         avatarUrl={avatarUrl}

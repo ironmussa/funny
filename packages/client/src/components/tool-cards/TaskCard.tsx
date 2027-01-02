@@ -16,12 +16,12 @@ import { CallFields } from './CallFields';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -138,12 +138,13 @@ export const TaskCard = memo(function TaskCard({
   displayTime,
   renderChild,
 }: TaskCardProps) {
-  const [expanded, setExpanded] = useState(isRunning);
+  const [open, setOpen] = useState(isRunning);
   // SAFETY: Task and Agent declare description as a string in their input schema.
   const description = (parsed.description as string) ?? '';
-  const hasChildren = childToolCalls && childToolCalls.length > 0;
+  const hasChildren = !!childToolCalls && childToolCalls.length > 0;
   // A subagent that has done nothing yet has no body: the header's spinner says it runs.
-  const hasBody = hasChildren || !!rawOutput;
+  const canExpand = hasChildren || !!rawOutput;
+  const expanded = open && canExpand;
 
   const groupedChildren = useMemo(
     () => (hasChildren ? groupConsecutiveToolCalls(childToolCalls.map((tc: any) => ({ tc }))) : []),
@@ -157,8 +158,9 @@ export const TaskCard = memo(function TaskCard({
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
       <TaskCardHeader
+        canExpand={canExpand}
         expanded={expanded}
-        onToggle={() => setExpanded(!expanded)}
+        onToggle={() => setOpen(!expanded)}
         hideLabel={hideLabel}
         description={description}
         childCount={childToolCalls?.length ?? 0}
@@ -166,7 +168,7 @@ export const TaskCard = memo(function TaskCard({
         spinning={isRunning}
       />
 
-      {expanded && hasBody && (
+      {expanded && (
         <ToolContentArea viewportProps={{ className: 'max-h-[60vh]' }}>
           <CallFields fields={subagentFields(parsed)} className="pt-2" />
 
@@ -186,6 +188,7 @@ export const TaskCard = memo(function TaskCard({
 
 /** The card's toggle row: label, description, child count, time and spinner. */
 function TaskCardHeader({
+  canExpand,
   expanded,
   onToggle,
   hideLabel,
@@ -194,6 +197,8 @@ function TaskCardHeader({
   displayTime,
   spinning,
 }: {
+  /** False while there is nothing to open: the row is then not a control. */
+  canExpand: boolean;
   expanded: boolean;
   onToggle: () => void;
   hideLabel?: boolean;
@@ -208,15 +213,16 @@ function TaskCardHeader({
     <button
       type="button"
       data-testid="task-card-toggle"
-      aria-expanded={expanded}
+      disabled={!canExpand}
+      aria-expanded={canExpand ? expanded : undefined}
       onClick={onToggle}
       className={cn(
-        TOOL_CARD_HEADER,
+        toolCardHeader(canExpand),
         'flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1 text-left text-sm phone:min-h-touch',
       )}
     >
       {!hideLabel && <ToolCardTitle>{t('tools.subagent')}</ToolCardTitle>}
-      <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
+      {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
       {description && <ToolCardSummary text={description} mono={false} />}
       {childCount > 0 && (
         <span

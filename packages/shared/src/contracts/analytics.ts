@@ -33,6 +33,8 @@ export interface AnalyticsOverview {
   movedToDoneCount: number;
   movedToArchivedCount: number;
   totalCost: number;
+  /** Thread totals attributed to the creation day and the model stored on the thread. */
+  dailyByModel: Array<{ date: string; model: string; count: number; cost: number }>;
   timeRange: TimeRange;
 }
 

@@ -898,6 +898,8 @@ pub struct AutomationTrigger {
 /// thread of its owner. The server takes the sender and the owner from the
 /// thread's row; `target` is a thread id or a funny link, resolved on the server.
 /// `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
+/// `mode` is how it reaches a receiver whose turn is open: queue (also when
+/// empty), steer or interrupt (thread-message-steer).
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SendToThread {
     #[prost(string, tag="1")]
@@ -908,6 +910,8 @@ pub struct SendToThread {
     pub content: ::prost::alloc::string::String,
     #[prost(uint32, tag="4")]
     pub chain_depth: u32,
+    #[prost(string, tag="5")]
+    pub mode: ::prost::alloc::string::String,
 }
 /// funny_thread_set_stage: an agent moves another thread of its owner to a
 /// kanban stage. The server takes the sender and the owner from the thread's

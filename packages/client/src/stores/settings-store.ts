@@ -78,11 +78,12 @@ const DEFAULT_TOOL_PERMISSIONS: Record<string, ToolPermission> = Object.fromEntr
 export type FontSize = FontSizePreference;
 export type { FontChoice };
 
-const FONT_SIZE_VALUES: Record<FontSize, string> = {
-  small: '13px',
-  default: '14px',
-  large: '16px',
-  'extra-large': '18px',
+/** The root font size (px), what 1rem measures at each setting. */
+export const ROOT_FONT_SIZE_PX: Record<FontSize, number> = {
+  small: 13,
+  default: 14,
+  large: 16,
+  'extra-large': 18,
 };
 
 /**
@@ -197,15 +198,15 @@ const portablePreferences = createClientPreferencesStore({
 const initialPreferences = portablePreferences.getState();
 
 function applyFontSize(size: FontSize) {
-  // SAFETY: FONT_SIZE_VALUES is a Record<FontSize, string>, so its keys are exactly the
+  // SAFETY: ROOT_FONT_SIZE_PX is a Record<FontSize, number>, so its keys are exactly the
   // FontSize values, and the entries built from them give every FontSize one value.
   applyWebFontSize(
     size,
     Object.fromEntries(
-      (Object.keys(FONT_SIZE_VALUES) as FontSize[]).map((value) => [
+      (Object.keys(ROOT_FONT_SIZE_PX) as FontSize[]).map((value) => [
         value,
         {
-          root: FONT_SIZE_VALUES[value],
+          root: `${ROOT_FONT_SIZE_PX[value]}px`,
           editor: EDITOR_FONT_SIZE_PX[value],
           diff: DIFF_FONT_SIZE_PX[value],
           diffRow: DIFF_ROW_HEIGHT_PX[value],

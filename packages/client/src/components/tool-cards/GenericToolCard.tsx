@@ -21,12 +21,12 @@ import { errorPreview, OutputPreviewLine } from './output-preview';
 import { ToolCardChevron } from './ToolCardChevron';
 import {
   TOOL_CARD_BODY,
-  TOOL_CARD_HEADER,
   TOOL_CARD_HEADER_END,
   TOOL_CARD_TONE,
   ToolCardSummary,
   ToolCardTime,
   ToolCardTitle,
+  toolCardHeader,
 } from './ToolCardHeaderParts';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
@@ -57,6 +57,15 @@ function alwaysShowsSummary(name: string, worded: boolean): boolean {
   return worded || name === 'ProviderError';
 }
 
+/** Whether an open card has anything to show under its header. */
+function hasGenericBody({
+  parsed,
+  output,
+  onRespond,
+}: Pick<Props, 'parsed' | 'output' | 'onRespond'>): boolean {
+  return Object.keys(parsed).length > 0 || !!output || !!onRespond;
+}
+
 /**
  * The fallback "generic" tool card used when no specialized renderer matches.
  * Owns the expand/collapse state, the ANSI-rendered output panel, and the
@@ -80,13 +89,15 @@ export function GenericToolCard({
   todos,
 }: Props) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(!!onRespond || isTodo);
-  const toggle = () => setExpanded(!expanded);
+  const [open, setOpen] = useState(!!onRespond || isTodo);
+  const canExpand = hasGenericBody({ parsed, output, onRespond });
+  const expanded = open && canExpand;
+  const toggle = () => setOpen(!expanded);
   const worded = isAgentWorded(name, parsed);
   const showSummary =
-    alwaysShowsSummary(name, worded) || showsCallSummary({ running, expanded, hideLabel });
+    alwaysShowsSummary(name, worded) ||
+    showsCallSummary({ running, expanded, hideLabel, canExpand });
   const summary = showSummary ? callSummary : null;
-  const defaultEditor = useSettingsStore((s) => s.defaultEditor);
 
   // ACP agents (Antigravity, Gemini, …) send images and resources as an MCP
   // result envelope; show those parts instead of the raw JSON.
@@ -105,10 +116,11 @@ export function GenericToolCard({
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <div className={cn(TOOL_CARD_HEADER, 'relative w-full rounded-md text-left')}>
+      <div className={cn(toolCardHeader(canExpand), 'relative w-full rounded-md text-left')}>
         <button
           type="button"
-          aria-expanded={expanded}
+          disabled={!canExpand}
+          aria-expanded={canExpand ? expanded : undefined}
           aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`}
           className="absolute inset-0 z-0 w-full cursor-pointer rounded-md"
           onClick={toggle}
@@ -116,27 +128,16 @@ export function GenericToolCard({
         <div className="phone:min-h-touch pointer-events-none relative z-10 flex w-full items-center gap-2 overflow-hidden px-3 py-1 text-left text-sm">
           {/* Without a summary a group's row would be blank: it keeps its name. */}
           {(!hideLabel || !summary) && <ToolCardTitle>{label}</ToolCardTitle>}
-          <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />
-          {summary && filePath && (
-            <span className="pointer-events-auto min-w-0">
-              <FileLink
-                filePath={filePath}
-                displayPath={displayPath}
-                defaultEditor={defaultEditor}
-              />
-            </span>
-          )}
-          {summary && !filePath && name === 'WebFetch' && (
-            <ToolCardSummary
-              text={summary}
-              link
-              render={<a href={summary} target="_blank" rel="noopener noreferrer" />}
-              onClick={(e) => e.stopPropagation()}
-              data-testid="tool-webfetch-url"
+          {canExpand && <ToolCardChevron expanded={expanded} hideLabel={hideLabel} />}
+          {summary && (
+            <GenericToolSummary
+              name={name}
+              summary={summary}
+              filePath={filePath}
+              displayPath={displayPath}
+              mono={!worded}
+              onToggle={canExpand ? toggle : undefined}
             />
-          )}
-          {summary && !filePath && name !== 'WebFetch' && (
-            <ToolCardSummary text={summary} mono={!worded} onClick={toggle} />
           )}
           <span className={TOOL_CARD_HEADER_END}>
             {displayTime && <ToolCardTime running={running}>{displayTime}</ToolCardTime>}
@@ -221,6 +222,41 @@ export function GenericToolCard({
       )}
     </div>
   );
+}
+
+/** What the call acts on: a file to open, the address it fetched, or a text. */
+function GenericToolSummary({
+  name,
+  summary,
+  filePath,
+  displayPath,
+  mono,
+  onToggle,
+}: Pick<Props, 'name' | 'filePath' | 'displayPath'> & {
+  summary: string;
+  mono: boolean;
+  onToggle?: () => void;
+}) {
+  const defaultEditor = useSettingsStore((s) => s.defaultEditor);
+  if (filePath) {
+    return (
+      <span className="pointer-events-auto min-w-0">
+        <FileLink filePath={filePath} displayPath={displayPath} defaultEditor={defaultEditor} />
+      </span>
+    );
+  }
+  if (name === 'WebFetch') {
+    return (
+      <ToolCardSummary
+        text={summary}
+        link
+        render={<a href={summary} target="_blank" rel="noopener noreferrer" />}
+        onClick={(e) => e.stopPropagation()}
+        data-testid="tool-webfetch-url"
+      />
+    );
+  }
+  return <ToolCardSummary text={summary} mono={mono} onClick={onToggle} />;
 }
 
 function FileLink({

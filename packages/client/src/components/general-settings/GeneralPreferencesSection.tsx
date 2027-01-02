@@ -7,6 +7,7 @@ import { DesktopAppSettings } from '@/components/settings/DesktopAppSettings';
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
 import { DeviceEmulatorsSetting } from '@/components/settings/DeviceEmulatorsSetting';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { ThreadMessageLimitsSetting } from '@/components/settings/ThreadMessageLimitsSetting';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -332,7 +333,7 @@ function NotificationSoundRow() {
   );
 }
 
-/** Settings > General: editor, language, shell, notifications, the desktop tools and, in the desktop app, its server and runner. */
+/** Settings > General: editor, language, shell, notifications, the desktop tools, the thread message limits and, in the desktop app, its server and runner. */
 export function GeneralPreferencesSection() {
   return (
     <div className="settings-card">
@@ -344,6 +345,7 @@ export function GeneralPreferencesSection() {
       <AllowedBrowseRootsSetting />
       <DesktopToolsSetting />
       <DeviceEmulatorsSetting />
+      <ThreadMessageLimitsSetting />
       <DesktopAppSettings />
     </div>
   );

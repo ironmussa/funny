@@ -7,7 +7,10 @@ import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import {
+  openThreadInNewGridColumn,
+  showThreadInGrid,
+} from '@/components/live-columns/grid-thread-opener';
 import { ThreadToolPolicyBadge } from '@/components/thread/header/ThreadToolPolicyBadge';
 import { ThreadTitle } from '@/components/thread/ThreadTitle';
 import {
@@ -34,9 +37,10 @@ import { useUIStore } from '@/stores/ui-store';
 
 /**
  * The thread that spawned this one (`parentThreadId`): its title, so the child
- * says who its parent is, and a click opens it.
+ * says who its parent is, and a click opens it: in a new column while the grid
+ * is shown (or its own column when it has one), so the child stays in view.
  */
-function ParentThreadLink({ threadId }: { threadId: string }) {
+export function ParentThreadLink({ threadId }: { threadId: string }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
   const parent = useThreadById(threadId);
@@ -49,6 +53,7 @@ function ParentThreadLink({ threadId }: { threadId: string }) {
           variant="muted"
           size="sm"
           onClick={() => {
+            if (openThreadInNewGridColumn(threadId)) return;
             if (parent) navigate(buildPath(getThreadRoute(parent)));
             else showThreadInGrid(threadId, navigate);
           }}

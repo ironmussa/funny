@@ -1,8 +1,10 @@
 import type { QueuedMessage } from '@funny/shared';
 import { threadDisplayTitle } from '@funny/shared/thread-title';
-import { AlarmClock, Factory, MessagesSquare, User, type LucideIcon } from 'lucide-react';
+import { Factory, MessagesSquare, User, type LucideProps } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { WatcherIcon } from '@/components/thread/activity-icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useThreadMessageSender } from '@/data/thread-messages/hooks';
 
@@ -16,11 +18,14 @@ function FromThread({ threadId }: { threadId: string }) {
   return t('threadMessages.fromThread', 'From thread {{title}}', { title });
 }
 
-const ORIGIN_ICONS: Record<NonNullable<QueuedMessage['origin']> | 'person', LucideIcon> = {
+const ORIGIN_ICONS: Record<
+  NonNullable<QueuedMessage['origin']> | 'person',
+  ComponentType<LucideProps>
+> = {
   person: User,
   thread: MessagesSquare,
   factory: Factory,
-  wake: AlarmClock,
+  wake: WatcherIcon,
 };
 
 /** Who queued a message: a person, another thread, the factory or funny itself. */

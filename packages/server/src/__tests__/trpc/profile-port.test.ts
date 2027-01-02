@@ -164,6 +164,25 @@ describe('profile router: utility model and thread recap', () => {
     expect((await caller().profile.get()).deviceMaxEmulators).toBe(2);
   });
 
+  test('the thread message limits: defaults, one changed at a time, out of range refused', async () => {
+    const defaults = { chainDepth: 10, perHour: 20, held: 5, length: 20_000 };
+    const limits = async () => (await caller().profile.get()).threadMessageLimits;
+    expect(await limits()).toEqual(defaults);
+
+    // First write (insert), then an existing row (update).
+    await caller().profile.update({ threadMessageLimits: { chainDepth: 15 } });
+    expect(await limits()).toEqual({ ...defaults, chainDepth: 15 });
+    await caller().profile.update({ threadMessageLimits: { perHour: 50 } });
+    await caller().profile.update({ gitName: 'Alice' });
+
+    for (const bad of [{ chainDepth: 0 }, { chainDepth: 51 }, { held: 1.5 }, { length: 100_001 }]) {
+      await expect(caller().profile.update({ threadMessageLimits: bad })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+    }
+    expect(await limits()).toEqual({ ...defaults, chainDepth: 15, perHour: 50 });
+  });
+
   test('an invalid utility model is refused with 400 and the stored value is kept', async () => {
     await caller().profile.update({ utilityModel: { provider: 'anthropic', model: 'claude' } });
 

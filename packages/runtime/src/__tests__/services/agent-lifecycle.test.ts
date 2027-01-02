@@ -445,6 +445,40 @@ describe('AgentLifecycleManager', () => {
     });
   });
 
+  // openspec thread-message-steer: a message from another thread joins or cuts it.
+  describe('the open turn', () => {
+    test('has the live process’s effort, and says when it waits on the user', () => {
+      const manager = createManager();
+      const orchestrator = expectDefined(lastOrchestrator);
+      const liveTurn = vi.spyOn(orchestrator, 'liveTurn');
+      liveTurn.mockReturnValue(null);
+      expect(manager.openTurn('thread-1')).toBeNull();
+      liveTurn.mockReturnValue({ effort: 'max', neverCut: true });
+      expect(manager.openTurn('thread-1')).toEqual({
+        effort: 'max',
+        neverCut: true,
+        awaitsUser: false,
+      });
+    });
+
+    test('is redirected without starting anything', async () => {
+      const manager = createManager();
+      const steer = vi.spyOn(expectDefined(lastOrchestrator), 'steerLiveTurn');
+      steer.mockResolvedValue(ok(undefined));
+      expect((await manager.steerOpenTurn('thread-1', 'stop that')).isOk()).toBe(true);
+      expect(steer).toHaveBeenCalledWith('thread-1', 'stop that');
+      expect(mocks.orchestrator.startAgent).not.toHaveBeenCalled();
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalled();
+    });
+
+    test('a message for a thread that is gone takes no checkpoint', async () => {
+      const manager = createManager();
+      mocks.threadManager.getThread.mockResolvedValue(undefined);
+      await manager.checkpointLatestMessage('thread-1');
+      expect(mocks.captureGitCheckpoint).not.toHaveBeenCalled();
+    });
+  });
+
   describe('startAgent — sandbox threads', () => {
     const start = () =>
       createManager().startAgent(

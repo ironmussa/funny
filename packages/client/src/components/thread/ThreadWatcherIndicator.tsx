@@ -1,7 +1,7 @@
 import type { Job, Watcher } from '@funny/shared';
-import { AlarmClock, SquareTerminal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { CommandIcon, WatcherIcon } from '@/components/thread/activity-icons';
 import { ACTIVITY_ICON_CLASS, ActivityChipPopover } from '@/components/thread/ActivityChipPopover';
 import { ActivityLine } from '@/components/thread/ActivityLine';
 import { formatElapsed } from '@/components/thread/ThreadActionRunsIndicator';
@@ -50,7 +50,7 @@ export function ThreadWatcherIndicator({
     <span className={cn('flex shrink-0 items-center gap-1.5', className)}>
       {jobs.length > 0 && <JobsChip threadId={threadId} jobs={jobs} />}
       {watchers.length > 0 && (
-        <WatcherIcon threadId={threadId} count={watchers.length} nextWakeAt={nextWake(watchers)} />
+        <WatchersChip threadId={threadId} count={watchers.length} nextWakeAt={nextWake(watchers)} />
       )}
     </span>
   );
@@ -128,7 +128,7 @@ function WatchersList({ watchers, testId }: { watchers: Watcher[]; testId: strin
       {watchers.map((watcher) => (
         <div key={watcher.id} data-testid={`thread-watcher-${watcher.id}`}>
           <ActivityLine
-            icon={<AlarmClock className="size-3.5 shrink-0" aria-hidden="true" />}
+            icon={<WatcherIcon className="size-3.5" />}
             state={`next wake ${formatCountdown(watcher.nextWakeAt, now)}`}
           >
             {watcher.label}
@@ -171,7 +171,7 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
 
   return (
     <ActivityChipPopover
-      icon={<SquareTerminal className="icon-sm" aria-hidden="true" />}
+      icon={<CommandIcon className="icon-sm" />}
       label={label}
       count={jobs.length}
       testIds={{
@@ -205,7 +205,7 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
           data-testid={`thread-job-tooltip-${job.id}`}
         >
           <ActivityLine
-            icon={<SquareTerminal className="size-3.5 shrink-0" aria-hidden="true" />}
+            icon={<CommandIcon className="size-3.5" />}
             state={`Running · ${formatElapsed(now - Date.parse(job.startedAt))}`}
           >
             {job.label || <code className="font-mono text-xs">{job.command}</code>}
@@ -226,7 +226,7 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
  * The pending watchers with the running jobs' look: the alarm clock,
  * plus `×n` when more than one waits. Its tooltip counts down to the next wake.
  */
-function WatcherIcon({
+function WatchersChip({
   threadId,
   count,
   nextWakeAt,
@@ -242,7 +242,7 @@ function WatcherIcon({
           className={cn(ACTIVITY_ICON_CLASS, 'text-status-warning')}
           data-testid={`thread-watcher-indicator-${threadId}`}
         >
-          <AlarmClock className="icon-sm" aria-hidden="true" />
+          <WatcherIcon className="icon-sm" />
           {count > 1 && (
             <span className="font-mono" data-testid={`thread-watcher-count-${threadId}`}>
               ×{count}

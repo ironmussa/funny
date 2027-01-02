@@ -1,4 +1,8 @@
 import type { UtilityModelSetting } from '../contracts/profile.js';
+import type {
+  ThreadMessageLimitChanges,
+  ThreadMessageLimits,
+} from '../contracts/thread-messages.js';
 
 // ─── Auth ────────────────────────────────────────────────
 
@@ -119,6 +123,8 @@ export interface UserProfile {
    * agent that wants one waits in line (openspec `device-emulator-queue`).
    */
   deviceMaxEmulators: number;
+  /** The limits on the messages the user's threads send each other (openspec `thread-to-thread-messages`). */
+  threadMessageLimits: ThreadMessageLimits;
   createdAt: string;
   updatedAt: string;
 }
@@ -147,4 +153,6 @@ export interface UpdateProfileRequest {
   desktopCursorEnabled?: boolean;
   desktopHeadedEnabled?: boolean;
   deviceMaxEmulators?: number;
+  /** Only the limits that change. */
+  threadMessageLimits?: ThreadMessageLimitChanges;
 }

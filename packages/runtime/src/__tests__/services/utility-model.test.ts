@@ -105,6 +105,36 @@ describe('runUtilityGeneration', () => {
     expect(h.query.mock.calls[0][0].options.model).toBe('claude-sonnet-x');
   });
 
+  test.each([
+    {
+      name: 'an error result with text',
+      result: { subtype: 'success', is_error: true, result: "You've hit your weekly limit" },
+      message: "You've hit your weekly limit",
+    },
+    {
+      name: 'an error result with an error list',
+      result: { subtype: 'error_during_execution', is_error: true, errors: ['one', 'two'] },
+      message: 'one; two',
+    },
+  ])('regression: $name from the SDK is a failure, not the answer', async ({ result, message }) => {
+    // An account at its usage limit answers with the limit's text as an error
+    // result: it became the title of new threads.
+    h.query.mockImplementation(() =>
+      Object.assign(
+        (async function* () {
+          yield {
+            type: 'assistant',
+            message: { content: [{ type: 'text', text: "You've hit your weekly limit" }] },
+          };
+          yield { type: 'result', ...result };
+        })(),
+        { close: vi.fn() },
+      ),
+    );
+    const outcome = await runUtilityGeneration({ ...base, setting: null });
+    expect(outcome._unsafeUnwrapErr()).toEqual({ kind: 'provider-error', message });
+  });
+
   test('another agent provider runs a single-turn plan-mode process with no tools', async () => {
     const proc = Object.assign(new EventEmitter(), {
       exited: false,

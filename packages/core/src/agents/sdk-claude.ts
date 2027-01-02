@@ -80,6 +80,9 @@ const STDERR_TAIL_CHARS = 2_000;
 /** Bound on the wait for a failed child's stderr to close. */
 const STDERR_CLOSE_TIMEOUT_MS = 1_000;
 
+/** How long a steer waits for the CLI to confirm the interrupt (it answers in milliseconds). */
+const INTERRUPT_TIMEOUT_MS = 5_000;
+
 /**
  * Append a stderr chunk, keeping only the last {@link STDERR_TAIL_CHUNKS}.
  * Only the tail is read (to word a failed query's error), and a long-lived
@@ -125,7 +128,9 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   //    can interrupt() the in-flight turn and push follow-ups live.
   //  - everything else: one-shot, but closed only once the session is truly
   //    over — a `result` with no background tasks still running, or the CLI's
-  //    `session_state_changed: idle` signal (see trackInputLifetime).
+  //    `session_state_changed: idle` signal (see trackInputLifetime). Its open
+  //    turn can still be steered: the channel then stays open past the cut
+  //    turn's result, until the redirected turn starts (see `cut`).
   private inputQueue: SDKUserMessage[] = [];
   private inputWaiters: Array<() => void> = [];
   private inputClosed = false;
@@ -134,6 +139,14 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private taskAnnouncements: CLIMessage[] = [];
   private deferredResult: ResultMessage | null = null;
   private activity = createActivityTracker(); // agent:activity
+  /** The CLI announced (`init`) the turn of the last prompt pushed. */
+  private turnAnnounced = false;
+  /**
+   * A steer in progress, from the interrupt until the CLI announces the
+   * redirected turn. The cut turn still ends with a `result` (an
+   * `error_during_execution`), kept here: it is not the end of the run.
+   */
+  private cut: { pushed: boolean; result: SDKMessage | null } | null = null;
 
   // ── Empty resume result (see screenResumeResult) ───────────────
   private modelOutputSeen = false;
@@ -143,14 +156,13 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   constructor(options: ClaudeProcessOptions) {
     super(options);
     this.gate = new ClaudeToolGate(options, (card) => this.emit('message', card));
-    // Only steerable threads expose live-reuse hooks. Without these, the
-    // orchestrator's sendPrompt/steer branches are skipped for Claude and
-    // follow-ups fall back to kill+respawn (the historical behavior).
+    // Only steerable threads expose `sendPrompt`. Without it a follow-up falls
+    // back to kill+respawn (the historical behavior); `steerPrompt` works on
+    // the open turn of any thread.
     if (options.steerable) {
       // SAFETY: this class implements `IAgentProcess`, whose `sendPrompt` is an optional hook the
       // class does not declare; viewing `this` as the interface lets a steerable instance own it.
       (this as IAgentProcess).sendPrompt = this.steerableSendPrompt.bind(this);
-      this.steerPrompt = this.steerableSteerPrompt.bind(this);
     }
   }
 
@@ -170,12 +182,13 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     this.activeQuery?.close();
   }
 
-  // ── Steering API (only bound when steerable) ──────────────────
+  // ── Steering API ──────────────────────────────────────────────
 
   /**
    * Warm follow-up on the live session: push a new user message. If a turn is
    * in flight the SDK processes it next; if idle it starts immediately. No
-   * interrupt — use this for non-steer follow-ups in steerable threads.
+   * interrupt — use this for non-steer follow-ups in steerable threads, the
+   * only ones it is bound on.
    */
   private async steerableSendPrompt(prompt: string, images?: unknown[]): Promise<void> {
     if (!this.activeQuery || this.isAborted || this.hasExited) {
@@ -183,25 +196,95 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     }
     // A call that waits for an answer would hold the turn, and this message with it.
     this.gate.approvals.cancelAll();
+    this.turnAnnounced = false;
     this.pushInput(prompt, images);
   }
 
   /**
    * Steer the live turn: interrupt the in-flight turn, then inject `prompt` on
-   * the same streaming session so the model redirects without a respawn.
+   * the same streaming session so the model redirects without a respawn. When
+   * it rejects, the prompt was not sent.
    */
-  private async steerableSteerPrompt(prompt: string, images?: unknown[]): Promise<void> {
-    if (!this.activeQuery || this.isAborted || this.hasExited) {
+  override async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    const live = this.activeQuery;
+    if (!live || !this.canCutTurn()) {
       throw new Error('claude-live-unavailable: no live session to steer');
     }
     this.gate.approvals.cancelAll();
-    // Cancel the in-flight turn FIRST. The interrupted turn still yields a
-    // `result`; because the input channel stays open, the prompt we push next
-    // drives the following turn instead of ending the session. Pushing only
-    // after interrupt() succeeds avoids a double-send if interrupt throws and
-    // the orchestrator falls back to the plain sendPrompt path.
-    await this.activeQuery.interrupt();
+    const cut: NonNullable<typeof this.cut> = { pushed: false, result: null };
+    this.cut = cut;
+    // Cancel the in-flight turn FIRST. Pushing only after interrupt() succeeds
+    // avoids a double-send if it throws and the caller delivers the prompt
+    // another way. Bounded: without an answer the prompt still runs, after the turn.
+    try {
+      await nullAfter(
+        live.interrupt().then(() => null),
+        INTERRUPT_TIMEOUT_MS,
+      );
+      if (this.activeQuery !== live || this.isAborted) {
+        throw new Error('claude-live-unavailable: the session ended while it was steered');
+      }
+    } catch (cause) {
+      this.cut = null;
+      this.publishCutResult(cut.result);
+      throw cause;
+    }
+    cut.pushed = true;
+    this.turnAnnounced = false;
+    // The redirected turn ends the run with a result of its own.
+    this.deferredResult = null;
+    this.dropResumeResult();
     this.pushInput(prompt, images);
+  }
+
+  private canCutTurn(): boolean {
+    if (this.isAborted || this.hasExited || this.inputClosed) return false;
+    // Before `init`, and while another steer waits for it, whose result comes
+    // next is not known.
+    return this.turnAnnounced && !this.cut;
+  }
+
+  /**
+   * Follow the turns of the session: note a turn's start, and keep the result
+   * of a turn that a steer cut. Returns true for such a result.
+   */
+  private screenCutTurn(sdkMsg: SDKMessage): boolean {
+    if (sdkMsg.type === 'system' && 'subtype' in sdkMsg && sdkMsg.subtype === 'init') {
+      this.turnAnnounced = true;
+      if (this.cut?.pushed) this.cut = null;
+      return false;
+    }
+    if (sdkMsg.type !== 'result' || !this.cut || this.cut.result) return false;
+    dlog.info('Turn cut by a steer', { subtype: sdkMsg.subtype });
+    this.cut.result = sdkMsg;
+    return true;
+  }
+
+  /** The steer failed after its turn had ended: that result was the run's end. */
+  private publishCutResult(result: SDKMessage | null): void {
+    if (!result || this.isAborted) return;
+    this.trackInputLifetime(result);
+    this.publish(result);
+  }
+
+  /** Hand an SDK message on as funny's own, when it has an equivalent. */
+  private publish(sdkMsg: SDKMessage): void {
+    const cliMsg = this.translateMessage(sdkMsg);
+    if (cliMsg) {
+      dlog.debug('Translated to CLIMessage', {
+        type: cliMsg.type,
+        subtype: cliMsg.type === 'result' ? cliMsg.subtype : undefined,
+        isError: cliMsg.type === 'result' ? cliMsg.is_error : undefined,
+        contentBlocks: cliMsg.type === 'assistant' ? cliMsg.message.content.length : undefined,
+        toolUseBlocks:
+          cliMsg.type === 'assistant'
+            ? cliMsg.message.content
+                .filter((b: any) => b.type === 'tool_use')
+                .map((b: any) => b.name)
+            : undefined,
+      });
+      this.emit('message', cliMsg);
+    }
   }
 
   // ── Input channel plumbing ────────────────────────────────────
@@ -317,6 +400,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           // Before trackInputLifetime: it may close the input channel on this
           // very result, and the breakdown request needs the CLI's stdin.
           await this.captureTurnEndSnapshots(sdkMsg);
+          // After that wait, during which a steer may have started.
+          if (this.screenCutTurn(sdkMsg)) return;
           this.trackInputLifetime(sdkMsg);
           for (const announcement of this.takeTaskAnnouncements()) {
             this.emit('message', announcement);
@@ -325,23 +410,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           if (this.handleSyntheticError(sdkMsg)) return;
           startup.next(sdkMsg);
 
-          const cliMsg = this.translateMessage(sdkMsg);
-          if (cliMsg) {
-            dlog.debug('Translated to CLIMessage', {
-              type: cliMsg.type,
-              subtype: cliMsg.type === 'result' ? cliMsg.subtype : undefined,
-              isError: cliMsg.type === 'result' ? cliMsg.is_error : undefined,
-              contentBlocks:
-                cliMsg.type === 'assistant' ? cliMsg.message.content.length : undefined,
-              toolUseBlocks:
-                cliMsg.type === 'assistant'
-                  ? cliMsg.message.content
-                      .filter((b: any) => b.type === 'tool_use')
-                      .map((b: any) => b.name)
-                  : undefined,
-            });
-            this.emit('message', cliMsg);
-          }
+          this.publish(sdkMsg);
         },
         { signal: this.abortController.signal },
       );
@@ -559,7 +628,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private trackInputLifetime(sdkMsg: SDKMessage): void {
     const msg = sdkMsg;
     this.trackBackgroundTasks(msg);
-    if (this.inputClosed || this.steerable || this.backgroundTasks.size > 0) return;
+    if (this.inputClosed || this.steerable || this.cut || this.backgroundTasks.size > 0) return;
     // `session_state_changed: idle` also fires right after a turn whose
     // background Bash is still running, so neither signal alone means "done".
     if (msg.type === 'result' || isSessionIdle(msg)) this.closeInput();

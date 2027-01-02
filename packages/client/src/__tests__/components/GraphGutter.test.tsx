@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { render } from '@testing-library/react';
 
 import { BRANCH_HIGHLIGHT_TEXT_CLASSES } from '@/components/BranchBadge';
-import { GRAPH_NODE_RADIUS, GraphGutter } from '@/components/commit-graph/GraphGutter';
+import { GraphGutter } from '@/components/commit-graph/GraphGutter';
+import { GRAPH_METRICS } from '@/hooks/use-graph-metrics';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import { graphLanePastel } from '@/lib/graph-colors';
 
@@ -21,7 +22,7 @@ describe('GraphGutter node', () => {
     const tall = render(
       <GraphGutter row={row} laneCount={1} height={80} authorName="Ada Lovelace" />,
     );
-    const expected = String(GRAPH_NODE_RADIUS);
+    const expected = String(GRAPH_METRICS.default.nodeRadius);
     expect(nodeRadii(plain.container).every((r) => r === expected)).toBe(true);
     expect(nodeRadii(tall.container).every((r) => r === expected)).toBe(true);
   });
@@ -107,7 +108,7 @@ describe('GraphGutter boundary', () => {
       />,
     );
     const node = getByTestId('graph-node-boundary');
-    expect(node.getAttribute('r')).toBe(String(GRAPH_NODE_RADIUS));
+    expect(node.getAttribute('r')).toBe(String(GRAPH_METRICS.default.nodeRadius));
     expect(node.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(container.querySelector('image')).toBeNull();
     expect(container.querySelector('text')).toBeNull();
